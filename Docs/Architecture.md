@@ -1,5 +1,7 @@
 # How First Blood measures a pulse
 
+Arbitrum Fast Feed and standard RPC deliver the event. The same [Blood WebAssembly module](../engine/main.blood) matches it on both paths. The chart compares arrival times in milliseconds. A separate benchmark compares Blood and TypeScript processing times in microseconds per frame.
+
 A [Solidity call](../contracts/src/Pulse.sol) emits `Pulse(bytes32 indexed id)`. The contract has no storage, privileged methods or token transfers. The offchain collector knows the signed transaction hash and the random ID before submission. That lets it recognize the same event on two sockets even if a notification beats the HTTP response.
 
 ## Where the clock starts
@@ -14,6 +16,8 @@ A partial [Fast Feed receipt](https://docs.arbitrum.io/how-arbitrum-works/priori
 ## Read the chart
 
 The x axis measures milliseconds from broadcast. Each peak marks one arrival. The pulse shape and height carry no timing information. Slowing playback stretches the animation while preserving the numbers.
+
+For [sample pulses](../shared/race.ts), the browser builds a simulated Fast Feed receipt and RPC notification and passes both through Blood with preset arrival times. For imported captures, it reconstructs the messages using the supplied event fields and times. Neither replay opens a live feed.
 
 The [statistics](../shared/race.ts) use the signed difference `rpcUs − fastUs`. A positive value favors Fast Feed. A negative value favors RPC. A zero is a tie. Sort the signed gaps and take the element at one-based rank `ceil(p × n)` for both the median and p95. With eight observations, p95 selects the largest gap. Report the sample count, number of missed pairs, provider, collector location and measurement window when sharing results. The live session holds up to 100 pairs and reports incomplete sends separately. Excluding incomplete pairs can bias the distribution.
 
@@ -33,7 +37,7 @@ The first pass scans raw bytes for a plausible hash. A miss can return −1 befo
 
 ### Separate CPU time from delivery time
 
-In **Where does the speed come from?**, choose 2/2, 2/32 or 2/512 matches. The [benchmark](../shared/benchmark.ts) passes the same encoded fixtures to Blood, a TypeScript UTF-8 decode with `JSON.parse`, and a TypeScript decode with a case-insensitive hash guard before parsing. All three see two matches, one per protocol. Extra frames are unrelated synthetic Fast Feed transactions.
+In **How fast is Blood?**, choose 2/2, 2/32 or 2/512 matches. The [benchmark](../shared/benchmark.ts) passes the same encoded fixtures to Blood, a TypeScript UTF-8 decode with `JSON.parse`, and a TypeScript decode with a case-insensitive hash guard before parsing. All three see two matches, one per protocol. Extra frames are unrelated synthetic Fast Feed transactions.
 
 Each implementation checks each fixture before timing. Warm-up and calibration choose one iteration count for the three paths. The harness rotates their order over nine batches, verifies the checksum of each run and takes the median microseconds per frame. It includes the Wasm copy and JavaScript decoding. It excludes fixture construction, networking, rendering, receipts and compiler startup.
 

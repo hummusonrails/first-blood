@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 380" width="1600" height="380" role="img" aria-labelledby="title description">
   <title id="title">First Blood</title>
-  <desc id="description">A pin draws a Blood drop from the Arbitrum mark between two staggered pulse traces.</desc>
+  <desc id="description">Blood matches one event on Arbitrum Sepolia across Fast Feed and standard RPC. A pin draws a Blood drop from the Arbitrum mark between the two traces.</desc>
   <defs>
     <pattern id="paper" width="20" height="20" patternUnits="userSpaceOnUse">
       <path d="M.5 20V.5H20" fill="none" stroke="#282624" stroke-width="1"/>
@@ -88,16 +88,15 @@
       </g>
   </g>
   <g text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-weight="500">
-    <text x="800" y="251" fill="#f1f0ea" font-size="26">Race one Solidity event on Arbitrum Sepolia.</text>
+    <text x="800" y="251" fill="#f1f0ea" font-size="26">One event on Arbitrum Sepolia, matched by Blood.</text>
     <g stroke="#534b47" stroke-width="1.5" fill="#151514">
-      <rect x="519" y="281" width="163" height="42" rx="21"/>
-      <rect x="695" y="281" width="199" height="42" rx="21"/>
-      <rect x="907" y="281" width="174" height="42" rx="21"/>
+      <rect x="568" y="281" width="192" height="42" rx="21"/>
+      <rect x="840" y="281" width="192" height="42" rx="21"/>
     </g>
     <g font-size="19">
-      <text x="600.5" y="309" fill="#ff6174">Fast Feed</text>
-      <text x="794.5" y="309" fill="#eeeae3">Standard RPC</text>
-      <text x="994" y="309" fill="#eeeae3">Blood Wasm</text>
+      <text x="664" y="309" fill="#ff6174">Fast Feed</text>
+      <text x="800" y="309" fill="#adaaa6">vs.</text>
+      <text x="936" y="309" fill="#eeeae3">Standard RPC</text>
     </g>
   </g>
 </svg>

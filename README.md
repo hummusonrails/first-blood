@@ -1,10 +1,10 @@
 <p align="center">
-  <a href="https://hummusonrails.github.io/first-blood/"><img src=".github/banner.svg" width="100%" alt="First Blood. A pin draws a Blood drop from the Arbitrum mark between two pulse traces."></a>
+  <a href="https://hummusonrails.github.io/first-blood/"><img src=".github/banner.svg" width="100%" alt="First Blood. Blood matches one event on Arbitrum Sepolia across Fast Feed and standard RPC."></a>
 </p>
 
 <h1 align="center">First Blood</h1>
 
-<p align="center"><strong>Which socket sees the event first?</strong><br>Send one Solidity pulse on Arbitrum Sepolia. Watch Fast Feed and standard RPC race to report it.</p>
+<p align="center"><strong>Arbitrum Fast Feed vs. standard RPC, powered by Blood.</strong><br>Which feed reports the Solidity event first? The same Blood WebAssembly module matches it on both.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-116551?style=flat-square" alt="MIT license"></a>
@@ -28,13 +28,13 @@
   <a href="Docs/Images/monitor.png"><img src="Docs/Images/monitor.png" width="78%" alt="Dark theme on desktop with a red Fast Feed trace and an ivory standard RPC trace"></a>
 </p>
 
-<p align="center"><sub>Same pulse, two screens. The demo opens with illustrative timings. No wallet required.</sub></p>
+<p align="center"><sub>In sample mode, your browser runs Blood on simulated messages with preset arrival times. No wallet required.</sub></p>
 
 ## What You Can Do
 
 - **Replay a pulse.** Press **Run pulse**, pause between peaks and scrub the timeline. Open [sample #005](https://hummusonrails.github.io/first-blood/#sample=5) to see standard RPC arrive first.
-- **Inspect the gap.** The collector timestamps both WebSocket callbacks on the same clock. Positive gaps mean Fast Feed arrived first. See the win counts, median and p95 for completed pairs.
-- **Benchmark Blood.** Expand **Where does the speed come from?** under the chart. Compare [Blood compiled to WebAssembly](engine/main.blood) with two TypeScript parsers. Change how often the target hash appears and run it again.
+- **Inspect the gap.** The chart shows the difference in arrival times in milliseconds. Positive gaps mean Fast Feed arrived first. See the win counts, median and p95 for completed pairs.
+- **Benchmark Blood.** Expand **How fast is Blood?** under the chart. Compare the [Blood matcher](engine/main.blood) with two TypeScript implementations on identical synthetic messages. The benchmark measures processing time in microseconds per frame and excludes network I/O.
 - **Bring your own timings.** Run the collector locally and choose **Share pulse** for a one-event replay link. For a full session, export JSON and open it on GitHub Pages. The file stays in your browser.
 
 ## Quick Start
@@ -60,7 +60,9 @@ The bootstrap script checks the release archive against a pinned SHA-256 digest 
 
 ## Run on Arbitrum Sepolia
 
-The [Solidity contract](contracts/src/Pulse.sol) emits one indexed ID. Blood runs offchain in the local collector and the browser. The sequencer can publish a partial receipt through [Fast Feed](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/fast-feed) before the standard RPC provider delivers the corresponding log. The collector records each arrival before parsing, so the chart and the CPU benchmark answer different questions.
+The [Solidity contract](contracts/src/Pulse.sol) emits a `Pulse` event with an indexed ID. Arbitrum’s sequencer can publish a partial receipt through [Fast Feed](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/fast-feed) before the standard RPC provider delivers the corresponding log. Either feed can arrive first.
+
+The [local collector](server/feeds.ts) timestamps both WebSocket callbacks on one monotonic clock before parsing. Blood runs offchain, matches the transaction hash and event on each feed, and computes elapsed time from broadcast. The [browser replay](shared/race.ts) reconstructs both messages and runs the same matcher using the saved times.
 
 Follow the [Sepolia guide](Docs/Getting-started.md#measure-a-live-pulse) to configure a disposable signer, a WebSocket provider and one round of Fast Feed access. TEST buys the ticket. Arbitrum Sepolia ETH pays gas. The public page contains no signing endpoint.
 

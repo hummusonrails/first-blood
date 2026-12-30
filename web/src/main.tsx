@@ -282,7 +282,7 @@ function App() {
       <section className="hero" aria-label="Race controls">
         <div>
           <Wordmark />
-          <p>Race one Solidity event across Fast Feed and standard RPC.</p>
+          <p>Arbitrum Fast Feed vs. standard RPC, powered by Blood.</p>
         </div>
         <div className="actions">
           <label className="select source">
@@ -348,8 +348,8 @@ function App() {
       )}
       {source === "capture" && (
         <p className="notice">
-          Imported {onchain ? "Sepolia" : "sample"} timings. Replays use reconstructed logs and
-          unverified times.
+          Imported {onchain ? "Sepolia" : "sample"} timings. Blood matches the reconstructed logs
+          from both feeds. The arrival times are unverified.
         </p>
       )}
       {live && (
@@ -414,11 +414,10 @@ function App() {
       />
       <footer>
         <span>
-          Matched with{" "}
           <a href="https://blood-lang.org/" target="_blank" rel="noreferrer">
             Blood
           </a>{" "}
-          · WebAssembly
+          matches both feeds in WebAssembly
         </span>
         <a href={REPO + "/blob/main/Docs/Getting-started.md"} target="_blank" rel="noreferrer">
           Sepolia setup
@@ -442,23 +441,24 @@ function App() {
           {dialog === "guide" && (
             <>
               <p>
-                Run a sample pulse to watch the same Solidity log arrive by two paths. The peak of
-                each trace marks its arrival. The earlier peak wins.
+                Blood matches the same Solidity event on Fast Feed and standard RPC. Each peak marks
+                when a message arrived. The earlier peak wins.
               </p>
               <p>
-                Sample timings are illustrations. Slow the replay, drag the timeline, or select a
-                past pulse. The displayed milliseconds always use the original time scale.
+                In sample mode, your browser runs Blood as WebAssembly on simulated messages with
+                preset arrival times. Slow the replay or drag the timeline to inspect the gap.
               </p>
               <p>
-                Blood matches both logs in WebAssembly. Open the speed breakdown below the chart for
-                the source and an in-browser benchmark.
+                Open <b>How fast is Blood?</b> below the chart to compare the time Blood and
+                TypeScript take to process the same messages.
               </p>
               <h3>Real measurements</h3>
             </>
           )}
           <p>
-            Run the collector locally with a disposable Sepolia signer, a standard WebSocket RPC and
-            an active Fast Feed ticket. TEST buys access for a round. Sepolia ETH pays gas.
+            The local collector timestamps both messages before Blood parses them. You need a
+            disposable Sepolia signer, a WebSocket RPC and an active Fast Feed ticket. TEST buys
+            access for a round. Sepolia ETH pays gas.
           </p>
           <p>
             Use <b>Share pulse</b> for one replay or export the session as JSON and choose{" "}

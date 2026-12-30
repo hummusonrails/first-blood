@@ -1,6 +1,8 @@
 # Getting started
 
-[Open First Blood](https://hummusonrails.github.io/first-blood/) for a sample replay or a browser benchmark. Choose **Run pulse** for the next example. Press **Pause** and drag the timeline to see the interval when only one feed has reported the event. History row **#005** illustrates an RPC win.
+[Open First Blood](https://hummusonrails.github.io/first-blood/) and choose **Run pulse**. Your browser simulates a Fast Feed receipt and a standard RPC log with preset arrival times. Blood runs as WebAssembly and matches the same event in both messages. Press **Pause** and drag the timeline between the peaks. History row **#005** illustrates an RPC win.
+
+Open **How fast is Blood?** below the chart to time the Blood and TypeScript matchers on the same inputs. For live arrival times, [run the collector on Sepolia](#measure-a-live-pulse).
 
 ## Build the demo
 

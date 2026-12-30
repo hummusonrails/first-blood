@@ -27,12 +27,12 @@ export function Explain({ blood }: { blood: Blood | undefined }) {
     <details id="tech" className="technical">
       <summary>
         <CodeXml />
-        Where does the speed come from?
+        How fast is Blood?
         <ChevronDown />
       </summary>
       <div className="technical-body">
         <div>
-          <h3>One event, two delivery paths</h3>
+          <h3>What the chart measures</h3>
           <p>
             Arbitrum’s sequencer can stream a partial receipt on Fast Feed as soon as it executes a
             transaction. An RPC node usually emits the <code>eth_subscribe</code> log after
@@ -40,16 +40,17 @@ export function Explain({ blood }: { blood: Blood | undefined }) {
             arrival proves finality.
           </p>
           <p>
-            The collector samples one monotonic clock, <code>process.hrtime.bigint()</code>, just
-            before broadcast and on entry to each WebSocket callback. The gap{" "}
-            <code>tRPC − tFast</code> includes transport and event loop scheduling. Both timestamps
-            precede parsing.
+            The live collector reads <code>process.hrtime.bigint()</code> before broadcast and at
+            the start of each WebSocket callback, before parsing. The gap <code>tRPC − tFast</code>{" "}
+            measures the difference in arrival times, including transport and event loop scheduling.
+            Samples use preset times.
           </p>
-          <h3>Where Blood can save CPU time</h3>
+          <h3>How Blood matches both feeds</h3>
           <p>
-            The same Blood module runs in Node and this browser. It scans UTF-8 bytes in a reusable
-            Wasm buffer for the transaction hash. A miss skips JSON decoding. Escaped strings take
-            the full parsing path.
+            The same Blood WebAssembly module matches both feeds. It reads live frames in the Node
+            collector and reconstructed frames in browser replays. Blood scans a reusable buffer for
+            the transaction hash. A miss skips JSON decoding. Escaped strings take the full parsing
+            path.
           </p>
           <pre>
             <code>
@@ -61,8 +62,8 @@ export function Explain({ blood }: { blood: Blood | undefined }) {
           <p>
             On a hit, <code>std.json.Cursor</code> checks the envelope, hash, emitter, event
             signature and indexed ID without building a JavaScript object graph. Each frame still
-            costs a copy into Wasm. Faster rejection can reduce queueing for later messages. The
-            delivery gap measures a different effect.
+            costs a copy into Wasm. Rejecting unrelated frames early can reduce queueing for later
+            messages.
           </p>
           <div className="links">
             <a href={REPO + "/blob/main/engine/main.blood"} target="_blank" rel="noreferrer">
@@ -74,16 +75,16 @@ export function Explain({ blood }: { blood: Blood | undefined }) {
           </div>
         </div>
         <div>
-          <h3>Benchmark this browser</h3>
+          <h3>Blood vs. TypeScript</h3>
           <p>
-            Each pass includes two matching frames. Add unrelated transactions to see what early
-            rejection buys. Both TypeScript paths decode UTF-8. The guarded one checks for the hash
-            before <code>JSON.parse</code>.
+            Your browser runs Blood and two TypeScript matchers on identical synthetic frames. Each
+            pass has one match per feed. Both TypeScript paths decode UTF-8. The guarded one checks
+            for the hash before <code>JSON.parse</code>.
           </p>
           <p>
-            Compare median time per frame over nine warmed batches. The harness rotates execution
-            order, checks each result and includes the Wasm copy. Network I/O is excluded. Lower is
-            faster.
+            Results show median processing time in microseconds per frame over nine warmed batches.
+            The benchmark rotates execution order, checks results and includes the Wasm copy. It
+            excludes network I/O. Lower is faster.
           </p>
           <div className="bench-controls">
             <label className="select">

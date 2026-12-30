@@ -73,7 +73,8 @@ export function History({
       {races.length ? (
         <>
           <p className="hint">
-            Gap = RPC − Fast Feed, in milliseconds. Positive values favor Fast Feed.
+            {builtin && "Sample arrival times. "}Gap = RPC − Fast Feed in milliseconds. Positive
+            values favor Fast Feed.
             {result.ties > 0 ? ` ${result.ties} tied.` : ""}
           </p>
           <div className={onchain ? "table onchain" : "table"}>

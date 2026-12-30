@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Race Arbitrum Fast Feed against standard RPC logs with a Blood WebAssembly stopwatch.",
+  "description": "Compare Arbitrum Fast Feed and standard RPC arrival times with the same Blood WebAssembly matcher on both feeds.",
   "type": "module",
   "engines": {
     "node": ">=24"

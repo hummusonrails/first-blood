@@ -4,7 +4,7 @@
 
 ## Read the peaks
 
-The red trace represents Fast Feed. The neutral trace represents standard RPC. In sample #008 the gap is 179.4 ms. Drag the timeline until the first peak appears and the second one is still ahead.
+Blood matches the same event on Fast Feed (red) and standard RPC (neutral). In sample #008 the preset arrival times put Fast Feed 179.4 ms ahead. Drag the timeline until the first peak appears and the second one is still ahead.
 
 [![The desktop monitor on sample pulse 008](Images/monitor.png)](Images/monitor.png)
 
@@ -16,7 +16,7 @@ The red trace represents Fast Feed. The neutral trace represents standard RPC. I
 
 ## Time the parser
 
-Open **Where does the speed come from?** Compare a stream full of matches with one containing 510 unrelated transactions. Numbers below are local browser measurements on synthetic inputs. Run the benchmark for results on your own machine.
+Open **How fast is Blood?** to compare Blood and TypeScript on the same synthetic messages. Try a stream full of matches, then add 510 unrelated transactions. The numbers below show processing time per frame measured in a local browser. Run the benchmark for results on your own machine.
 
 [![Expanded engineering notes and three parser timings](Images/benchmark.png)](Images/benchmark.png)
 
