@@ -49,8 +49,17 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
   const gap = race ? lead(race) : 0
   const done = pos === 1
   const ready = !!race && !pending
+  // A wallet run starts at the first arrival. Leave space for that peak's
+  // leading edge without inventing a pre-broadcast delay on the time axis.
+  const inset = race?.origin === "first" ? Math.min(74, w * 0.16) : 0
+  const span = w - inset
+  const sweep = inset + span * pos
   const ticks =
-    w < 226 || (w < 330 && cap >= 1_000_000) ? 2 : w < 480 || (w < 625 && cap >= 1_000_000) ? 3 : 6
+    span < 226 || (span < 330 && cap >= 1_000_000)
+      ? 2
+      : span < 480 || (span < 625 && cap >= 1_000_000)
+        ? 3
+        : 6
   const previousCycle = useRef(0)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
@@ -80,9 +89,9 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
     { name: "Fast Feed", value: race?.fast ?? 0, css: "fast", y: 60 },
     { name: "Standard RPC", value: race?.rpc ?? 0, css: "rpc", y: 177 },
   ]
-  const left = (Math.min(...rows.map((r) => r.value)) * w) / cap
-  const right = left + (Math.abs(gap) * w) / cap
-  const deltaX = (Math.abs(gap) * w) / cap
+  const left = inset + (Math.min(...rows.map((r) => r.value)) * span) / cap
+  const deltaX = (Math.abs(gap) * span) / cap
+  const right = left + deltaX
   const result = !ready
     ? status
     : !done
@@ -143,11 +152,11 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
           <svg aria-hidden="true" width="100%" height="254" overflow="visible">
             <defs>
               <clipPath id="sweep">
-                <rect x="-5" width={pos * w + 6} height="230" />
+                <rect x="-5" width={sweep + 6} height="230" />
               </clipPath>
             </defs>
             {Array.from({ length: 31 }, (_, i) => {
-              const x = Math.round((i * w) / 30) + 0.5
+              const x = Math.round(inset + (i * span) / 30) + 0.5
               const major = i % (30 / ticks) === 0
               return (
                 <g key={i}>
@@ -165,7 +174,7 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
                     <text
                       x={Math.min(w, x)}
                       y="248"
-                      textAnchor={i === 0 ? "start" : i === 30 ? "end" : "middle"}
+                      textAnchor={i === 0 && !inset ? "start" : i === 30 ? "end" : "middle"}
                     >
                       {+(((cap / 1000) * i) / 30).toFixed(2)}
                       {i === 30 ? " ms" : ""}
@@ -175,7 +184,7 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
               )
             })}
             {rows.map(({ css, y, value }) => {
-              const x = (value * w) / cap
+              const x = inset + (value * span) / cap
               return (
                 <g className={css} key={css}>
                   <path stroke="var(--rule)" d={`M0 ${y}H${w}`} />
@@ -208,7 +217,7 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
                 </g>
               )
             })}
-            {ready && pos * w >= right && deltaX >= 3 && (
+            {ready && sweep >= right && deltaX >= 3 && (
               <g className="caliper">
                 <path d={`M${left} 106v10m0-5H${right}m0-5v10`} stroke="var(--muted)" />
                 {deltaX > (Math.abs(gap) >= 1_000_000 ? 150 : 125) && (
@@ -227,7 +236,7 @@ export function Monitor({ race, cycle, animate, onPlay, pending, status }: Props
                 )}
               </g>
             )}
-            {!done && <path d={`M${w * pos} 3V221`} stroke="var(--text)" opacity=".7" />}
+            {!done && <path d={`M${sweep} 3V221`} stroke="var(--text)" opacity=".7" />}
           </svg>
         </div>
       </div>

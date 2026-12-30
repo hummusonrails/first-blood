@@ -2,7 +2,45 @@
 
 [Open First Blood](https://hummusonrails.github.io/first-blood/) and choose **Run pulse**. Your browser simulates a Fast Feed receipt and a standard RPC log with preset arrival times. Blood runs as WebAssembly and matches the same event in both messages. Press **Pause** and drag the timeline between the peaks. History row **#005** illustrates an RPC win.
 
-Open **How fast is Blood?** below the chart to time the Blood and TypeScript matchers on the same inputs. For live arrival times, [run the collector on Sepolia](#measure-a-live-pulse).
+Open **How fast is Blood?** below the chart to time the Blood and TypeScript matchers on the same inputs. For a real measurement use a [browser wallet](#run-with-a-browser-wallet) or the [CLI signer](#measure-a-live-pulse).
+
+## Run with a browser wallet
+
+Use a desktop browser with an Ethereum wallet extension, [Node.js 24+](https://nodejs.org/) and a test-only account on **Arbitrum Sepolia (421614)**. ETH on this chain covers gas. The [Tickets contract](https://sepolia.arbiscan.io/address/0x6f940179448e0a1C7BD8cfCB787555eb85cFC879) accepts [TEST](https://sepolia.arbiscan.io/address/0xca202b90454Db321256Cd84531Dd4929561d1e00) for Fast Feed access. [Arbitrum's ticket guide](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/use-fast-feed) explains how to get TEST.
+
+### Connect and check the price
+
+[Open Run live](https://hummusonrails.github.io/first-blood/#live), select your wallet if prompted and choose **Connect wallet**. Switch to Arbitrum Sepolia if requested. The app uses viem to check your balances, deposited TEST and ticket price at one block. This step is read-only. Never paste a recovery phrase or signing key into First Blood.
+
+### Start the collector
+
+The [Fast Feed handshake](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed) needs an authorization header. The [browser WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/WebSocket) only accepts a URL and optional protocols. A Node process on your computer supplies the header and timestamps both feeds on one clock. Your browser wallet handles all signing.
+
+Download [first-blood.cjs](https://hummusonrails.github.io/first-blood/first-blood.cjs) and [first-blood.cjs.sha256](https://hummusonrails.github.io/first-blood/first-blood.cjs.sha256) into the same folder. The file includes the app, Blood matcher and collector. In that folder, verify the download on macOS with `shasum -a 256 -c first-blood.cjs.sha256` or on Linux with `sha256sum --check first-blood.cjs.sha256`. Continue only if the check passes.
+
+```sh
+node first-blood.cjs
+```
+
+Keep the terminal open. Enter the **pairing code** it prints in **Run live** and click **Pair**. Your browser may request permission to access the local network. You can also open [the local app](http://127.0.0.1:4174/) on the same computer and connect your wallet there. The local app pairs automatically. Each restart generates a new pairing code.
+
+The collector creates a private feed key in `~/.first-blood/sepolia-key` and reuses it across restarts. Keep this file private. If you already have a ticket, start the process with its raw `FAST_FEED_KEY` set in your shell. Wallet mode ignores the CLI’s `.env` file. The standard subscription defaults to `wss://arbitrum-sepolia-rpc.publicnode.com`. You can override the collector’s standard WebSocket and HTTPS providers with `SEPOLIA_WSS_URL` and `SEPOLIA_RPC_URL`. The browser uses Arbitrum’s public Sepolia RPC for reads and simulation.
+
+### Choose the contract and ticket
+
+1. Choose **Deploy PulseEmitter** and confirm once, or enter an existing [PulseEmitter](../contracts/src/Pulse.sol) address and choose **Use emitter**. The app and collector verify the [bytecode](../shared/emitter.ts). The browser remembers the public address for next time.
+2. The collector checks both feeds. If your key already has access, go straight to **Open live monitor**. One ticket allows one connection, so close other clients using that ticket.
+3. If you need a ticket, compare the **full key hash** on the page with your terminal before checking the box. This public hash identifies the feed key that will receive access. Keep the raw key private.
+4. Review each wallet request. The app uses deposited TEST first. It asks for approval only if the allowance is too small, then deposits the shortfall. **Buy 1 ticket** spends the quoted price from that balance. Each action is separate. A successful approval or deposit persists if you decline the next step.
+5. Wait for the start time shown in your local time. A ticket bought in round N grants access for the **next 10-minute round**. The collector retries automatically. The app never renews on its own.
+
+The app checks the chain, account, price and round before a ticket request. It skips the last 20 seconds of the buying round. It simulates every transaction and stops if its prepared gas limit times the maximum fee per gas exceeds 0.0001 ETH. Review the actual fee in your wallet before confirming. Use **Refresh** to check changed balances, allowance or eligibility.
+
+### Send and share
+
+Choose **Open live monitor**, then **Send pulse**. Each click asks your wallet to send one zero-value call to the emitter. The collector checks both notifications against the L2 receipt. For wallet pulses, 0 ms marks the first matching notification, so time spent confirming in the wallet stays out of the comparison.
+
+Use **Share pulse** for one result or **Export JSON** for the full session before stopping with Ctrl+C. The collector holds up to 100 submissions per session in memory. Transaction hashes can identify the account. See [privacy](Privacy.md) before sharing. If a request times out, check your wallet and [Arbiscan](https://sepolia.arbiscan.io/) before retrying.
 
 ## Build the demo
 
@@ -16,11 +54,13 @@ pnpm bootstrap
 pnpm dev
 ```
 
-Visit [127.0.0.1 on port 4173](http://127.0.0.1:4173/). This serves sample data. Stop it with Ctrl+C before starting the live collector on the same port. After changing source, rerun `pnpm dev` to rebuild. To serve an existing build use `pnpm preview`.
+Visit [127.0.0.1 on port 4173](http://127.0.0.1:4173/). This starts in sample mode. After changing source, rerun `pnpm dev` to rebuild. To serve an existing build use `pnpm preview`. To build and start the browser wallet collector from source, run `pnpm wallet` and open [port 4174](http://127.0.0.1:4174/).
 
 `pnpm bootstrap` downloads [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27) into `.tools/blood/` and checks the archive digest. Supported hosts are macOS on Apple silicon and Linux on x86-64 or ARM64. On another platform, install that compiler and its standard library yourself and put `blood` on your path in place of the bootstrap step. The wrapper prefers the local toolchain.
 
 ## Measure a live pulse
+
+This alternative uses the **CLI signer** and measures elapsed time from broadcast. Stop the preview on port 4173 first. If you’re using a browser wallet, the steps above are sufficient.
 
 The following steps run on **Arbitrum Sepolia, chain 421614**. You need [Foundry](https://getfoundry.sh/), a standard Arbitrum Sepolia WebSocket RPC supporting `eth_subscribe` logs, some Arbitrum Sepolia ETH for fees and TEST for Fast Feed access. If you already have an active ticket, you can supply its key and skip the purchase. Use a separate account with test funds only.
 
@@ -100,11 +140,14 @@ To share one replay, select a history row and choose **Share pulse**. Check the 
 
 | Symptom | What to check |
 | :--- | :--- |
+| Wallet missing or changed | Unlock the extension, check site access and reconnect on Arbitrum Sepolia. |
+| Pairing failed | Use the latest code on the same computer, or open [the paired local app](http://127.0.0.1:4174/) directly. Keep the port private. |
+| Ticket confirmed but waiting | Check the next round start, terminal hash and other connections using that key. Keep the collector running while it retries. |
 | Missing `wasm-ld` | Verify `BLOOD_WASM_LD` or the linker shipped with your Rust installation. |
 | RPC refused the subscription | Use a standard Sepolia WebSocket endpoint with log subscriptions enabled. |
-| Fast Feed rejected access | Check the UTC activation time, raw key, expiry and any other open connection. See the [connection protocol](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed). |
+| Fast Feed rejected access | Check the activation time (local in the app, UTC in the CLI), raw key, expiry and other open connections. See the [connection protocol](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed). |
 | Pulse is incomplete | Check the last transaction, RPC chain, feed connection and provider delays. Incomplete pairs stay out of latency estimates. |
-| Emitter runtime mismatch | Verify `PULSE_ADDRESS`, the saved deployment and compiler version before considering a new deployment. |
+| Emitter runtime mismatch | Check the address and compiler version. Wallet mode requires the [pinned runtime](../shared/emitter.ts) built with solc 0.8.37. The CLI compares `PULSE_ADDRESS` with your local build. |
 | Fee ceiling reached | Review the estimate and available test funds. No submission occurs when the prepared maximum exceeds the configured limit. |
 
 For details see [architecture](Architecture.md), [tests](Testing.md) and [support](../SUPPORT.md).

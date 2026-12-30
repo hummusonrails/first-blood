@@ -188,6 +188,7 @@ footer,
 }
 header {
   min-height: 88px;
+  gap: 12px;
   font-size: var(--small);
   border-bottom: 1px solid var(--rule);
 }
@@ -774,15 +775,9 @@ body:has(dialog[open]) {
   nav {
     gap: 13px;
   }
-  nav .text-button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(100%);
-  }
-  nav a {
-    gap: 3px;
+  nav .launch svg,
+  nav a .lucide {
+    display: none;
   }
   .hero {
     padding-block: 26px;
@@ -1011,5 +1006,186 @@ body:has(dialog[open]) {
 @media (max-width: 360px) {
   .history-actions .text-button .lucide {
     display: none;
+  }
+}
+nav .launch {
+  color: var(--text);
+}
+dialog:has(.wallet) {
+  width: min(570px, calc(100% - 28px));
+  max-height: min(90dvh, 920px);
+  overscroll-behavior: contain;
+}
+.wallet {
+  overflow-wrap: anywhere;
+}
+.wallet section {
+  padding: 13px 0 18px;
+  border-top: 1px solid var(--rule);
+}
+.wallet h3 {
+  margin: 0;
+  font-size: var(--base);
+}
+.wallet p {
+  line-height: 1.55;
+  margin: 9px 0 13px;
+}
+.wallet a {
+  padding: 4px 0;
+  color: var(--text);
+}
+.wallet > a {
+  margin-right: 15px;
+}
+.wallet .primary,
+.wallet .outline {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 15px;
+}
+.wallet .primary {
+  margin-top: 7px;
+}
+.wallet form .primary {
+  margin-top: 0;
+  min-width: max-content;
+}
+.wallet .outline {
+  border: 1px solid var(--rule);
+  min-width: max-content;
+}
+.wallet .outline:hover {
+  border-color: var(--muted);
+}
+.wallet input:not([type="checkbox"]),
+.wallet select {
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  width: 100%;
+  min-width: 0;
+  background-color: var(--hover);
+  color: var(--text);
+  font: inherit;
+  padding: 10px;
+  font-size: 16px;
+}
+.wallet pre {
+  margin: 9px 0;
+  padding: 9px 12px;
+  background-color: var(--hover);
+}
+.wallet .checked,
+.wallet .review,
+.wallet form,
+.step-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.wallet .review,
+.wallet form,
+.wallet select {
+  margin-top: 12px;
+}
+.wallet .review {
+  cursor: pointer;
+}
+.wallet .review input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--button);
+  flex: none;
+}
+.wallet .hash {
+  display: block;
+  margin: 8px 0;
+  user-select: all;
+  color: var(--muted);
+  font-size: 13px;
+}
+.step-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.step-title .text-button {
+  min-height: 32px;
+}
+.balances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background-color: var(--hover);
+  margin-top: 7px;
+  padding: 12px;
+  gap: 10px 16px;
+}
+.balances dt {
+  color: var(--muted);
+}
+.wallet .wallet-state {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  background: var(--paper);
+  border-block: 1px solid var(--rule);
+  padding-block: 10px;
+  color: var(--text);
+}
+.wallet [role="alert"] {
+  color: var(--fast);
+}
+@media (max-width: 660px) {
+  nav .text-button:not(.launch) span {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 440px) {
+  nav {
+    gap: 9px;
+  }
+  nav,
+  nav .launch {
+    font-size: 12px;
+  }
+  nav .icon {
+    width: 18px;
+    margin-left: 0;
+  }
+  .wallet form {
+    flex-wrap: wrap;
+  }
+  .wallet input:not([type="checkbox"]) {
+    font-size: 15px;
+    flex: 1 1 120px;
+  }
+  .wallet form button {
+    flex: 1 1 auto;
+  }
+  .balances {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .balances div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px;
+  }
+}
+@media (max-width: 410px) {
+  .network span {
+    max-width: 9ch;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 340px) {
+  .mark {
+    width: 34px;
   }
 }

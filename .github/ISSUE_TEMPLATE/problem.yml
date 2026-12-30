@@ -4,7 +4,7 @@ title: "[Bug] "
 body:
   - type: markdown
     attributes:
-      value: Keep secrets, full provider URLs, private keys and raw transactions out of the report.
+      value: Keep pairing codes, feed keys, provider URLs, private keys and raw transactions out of the report.
   - type: dropdown
     id: mode
     attributes:
@@ -13,7 +13,8 @@ body:
         - Sample replay
         - Imported capture
         - Blood benchmark
-        - Sepolia setup
+        - Sepolia browser wallet
+        - Sepolia CLI
         - Local collector
         - Build or tests
     validations:

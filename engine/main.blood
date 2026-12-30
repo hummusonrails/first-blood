@@ -1,6 +1,6 @@
 namespace pulse
 
-// The caller knows this identity before broadcasting the signed transaction.
+// The CLI knows the hash before broadcast. A wallet may return it later.
 // A subscription name alone never identifies an event.
 @derive(std.Json)
 struct Target {
@@ -71,6 +71,14 @@ fn candidate(raw: [u8], hash: [u8]) -> bool {
         }
         offset = i + 1
     }
+}
+
+// While an injected wallet is returning its hash, filter by the random ID.
+// A candidate still needs the full transaction and event checks in observe.
+@export("may_contain")
+pub fn may_contain(raw: [u8], id: [u8]) -> u32 {
+    if candidate(raw, id) { return 1 }
+    0
 }
 
 fn classify(raw: [u8], target: [u8], lane: u32) -> i64 fails { std.json.Bad } {

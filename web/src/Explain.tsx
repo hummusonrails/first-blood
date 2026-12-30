@@ -40,17 +40,19 @@ export function Explain({ blood }: { blood: Blood | undefined }) {
             arrival proves finality.
           </p>
           <p>
-            The live collector reads <code>process.hrtime.bigint()</code> before broadcast and at
-            the start of each WebSocket callback, before parsing. The gap <code>tRPC − tFast</code>{" "}
-            measures the difference in arrival times, including transport and event loop scheduling.
-            Samples use preset times.
+            The collector reads <code>process.hrtime.bigint()</code> at the start of each WebSocket
+            callback, before parsing. With a browser wallet, the first matching arrival sets zero.
+            With the CLI signer, the clock starts just before broadcast. The gap{" "}
+            <code>tRPC − tFast</code> measures the difference in arrival times, including transport
+            and event loop scheduling. Samples use preset times.
           </p>
           <h3>How Blood matches both feeds</h3>
           <p>
             The same Blood WebAssembly module matches both feeds. It reads live frames in the Node
             collector and reconstructed frames in browser replays. Blood scans a reusable buffer for
-            the transaction hash. A miss skips JSON decoding. Escaped strings take the full parsing
-            path.
+            the transaction hash. While the wallet returns the hash, Blood looks for the pulse ID so
+            early arrivals keep their original timestamps. A miss skips JSON decoding. Escaped
+            strings take the full parsing path.
           </p>
           <pre>
             <code>

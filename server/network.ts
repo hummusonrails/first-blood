@@ -1,38 +1,40 @@
 import { randomBytes } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import {
-  createPublicClient,
-  formatEther,
   getAddress,
-  http,
   isAddressEqual,
   isHex,
   keccak256,
-  parseAbi,
   parseEther,
   stringToHex,
   type Address,
   type Hex,
 } from "viem"
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts"
-import { arbitrumSepolia } from "viem/chains"
-import { CHAIN_ID } from "../shared/blood.ts"
-
-export const RPC = "https://sepolia-rollup.arbitrum.io/rpc"
-export const FAST = "wss://sepolia-rollup-txfeed.arbitrum.io"
-export const TEST = getAddress("0xca202b90454Db321256Cd84531Dd4929561d1e00")
-export const TICKETS = getAddress("0x6f940179448e0a1C7BD8cfCB787555eb85cFC879")
-export const PULSE_ABI = parseAbi(["function pulse(bytes32 id)", "event Pulse(bytes32 indexed id)"])
-
-// Only these messages can reach a browser or terminal. RPC exceptions may
-// contain authenticated URLs, request bodies or signed raw transactions.
-export class SetupError extends Error {}
-export function safeError(err: unknown, fallback: string) {
-  return err instanceof SetupError ? err.message : fallback
-}
-export function requireThat(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new SetupError(message)
-}
+import {
+  checkChain,
+  clientFor,
+  estimateCall,
+  requireThat,
+  RPC,
+  SetupError,
+  type Call,
+  type Client,
+} from "../shared/sepolia.ts"
+export {
+  checkChain,
+  clientFor,
+  FAST,
+  PULSE_ABI,
+  requireThat,
+  RPC,
+  safeError,
+  SetupError,
+  TEST,
+  TICKETS,
+  type Call,
+  type Client,
+} from "../shared/sepolia.ts"
 
 export function initEnv(path = ".env") {
   const privateKey = generatePrivateKey()
@@ -90,23 +92,7 @@ export function endpoint(value: string | undefined, protocol: "wss:" | "https:")
   return value
 }
 
-export function clientFor(url: string) {
-  return createPublicClient({
-    chain: arbitrumSepolia,
-    transport: http(url, { retryCount: 0, timeout: 8_000 }),
-    pollingInterval: 400,
-    cacheTime: 0,
-  })
-}
-export type Client = ReturnType<typeof clientFor>
 export const network = () => clientFor(endpoint(process.env.SEPOLIA_RPC_URL || RPC, "https:"))
-
-export async function checkChain(client: Client) {
-  requireThat(
-    (await client.getChainId()) === CHAIN_ID,
-    "HTTP RPC is not Arbitrum Sepolia (421614).",
-  )
-}
 
 export function artifact() {
   const path = "contracts/out/Pulse.sol/PulseEmitter.json"
@@ -143,37 +129,10 @@ export async function checkEmitter(client: Client, address: Address) {
   )
 }
 
-export type Call = { to?: Address; data: Hex }
 export async function prepare(client: Client, account: PrivateKeyAccount, call: Call, cap: bigint) {
-  await checkChain(client)
-  const unsigned = { account: account.address, ...call, value: 0n }
-  // eth_call also simulates creation if there is no destination.
-  await client.call(unsigned)
-  const [estimate, price, nonce, balance] = await Promise.all([
-    client.estimateGas(unsigned),
-    client.getGasPrice(),
-    client.getTransactionCount({ address: account.address, blockTag: "pending" }),
-    client.getBalance({ address: account.address }),
-  ])
-  const gas = (estimate * 12n + 9n) / 10n
-  const maxFeePerGas = (price * 13n + 9n) / 10n
-  const maxCost = gas * maxFeePerGas
-  requireThat(
-    maxCost > 0n && maxCost <= cap,
-    `Transaction capped cost of ${formatEther(maxCost)} ETH exceeds the fee limit.`,
-  )
-  requireThat(balance >= maxCost, "Fund the disposable address with Sepolia ETH for gas.")
-  const tx = {
-    ...call,
-    value: 0n,
-    chainId: CHAIN_ID,
-    nonce,
-    gas,
-    maxFeePerGas,
-    maxPriorityFeePerGas: 0n,
-    type: "eip1559" as const,
-  }
-  return { estimate, price, tx, maxCost }
+  const result = await estimateCall(client, account.address, call, cap)
+  const nonce = await client.getTransactionCount({ address: account.address, blockTag: "pending" })
+  return { ...result, tx: { ...result.tx, nonce } }
 }
 
 export async function signed(client: Client, account: PrivateKeyAccount, call: Call, cap: bigint) {

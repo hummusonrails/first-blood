@@ -29,3 +29,9 @@ test "malformed frames never count" {
         assert observe(raw, target(), "0xabc", 1, 0, 1) == -1
     }
 }
+
+test "wallet candidates use a case-insensitive ID and admit escaped inputs for full checks" {
+    assert may_contain("0xABc", "0xabc") == 1
+    assert may_contain("0xdef", "0xabc") == 0
+    assert may_contain(r#"\u0030xabc"#, "0xabc") == 1
+}

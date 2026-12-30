@@ -5,9 +5,11 @@ export const MAX_SEQUENCE = 999_999
 export const TIMEOUT_MS = 20_000
 export const CAPTURE_LIMIT = 1_000_000
 export const FORMAT = "first-blood/v1"
+export const WALLET_FORMAT = "first-blood/v2"
 
 export type Race = {
   seq: number
+  origin?: "first"
   fast: number
   rpc: number
   tx: string
@@ -107,11 +109,12 @@ export function example(blood: Blood, seq: number) {
 export function exportRaces(races: Race[], source: "sample" | "sepolia") {
   return JSON.stringify(
     {
-      format: FORMAT,
+      format: races.some((r) => r.origin === "first") ? WALLET_FORMAT : FORMAT,
       chainId: CHAIN_ID,
       source,
-      races: races.map(({ seq, fast, rpc, tx, id, contract, block, version }) => ({
+      races: races.map(({ seq, origin, fast, rpc, tx, id, contract, block, version }) => ({
         seq,
+        ...(origin === "first" && { origin }),
         fast,
         rpc,
         tx,
@@ -136,7 +139,7 @@ export function readCapture(blood: Blood, json: string) {
     throw invalid()
   }
   if (
-    input?.format !== FORMAT ||
+    (input?.format !== FORMAT && input?.format !== WALLET_FORMAT) ||
     input.chainId !== CHAIN_ID ||
     !["sepolia", "sample"].includes(input.source) ||
     !Array.isArray(input.races) ||
@@ -152,10 +155,14 @@ export function readCapture(blood: Blood, json: string) {
   const races: Race[] = input.races.map((item: Race) => {
     if (!item || typeof item !== "object") throw invalid()
     const { seq, fast, rpc, tx, id, contract, block, version } = item
+    const first = input.format === WALLET_FORMAT
     if (
       !integer(seq, prev + 1, MAX_SEQUENCE) ||
       !integer(fast, 0, TIMEOUT_MS * 1000) ||
       !integer(rpc, 0, TIMEOUT_MS * 1000) ||
+      (first
+        ? item.origin !== "first" || input.source !== "sepolia" || Math.min(fast, rpc) !== 0
+        : item.origin !== undefined) ||
       !word(tx) ||
       !word(id) ||
       typeof contract !== "string" ||
@@ -167,7 +174,17 @@ export function readCapture(blood: Blood, json: string) {
       throw invalid()
     seen.add(tx.toLowerCase())
     prev = seq
-    return replay(blood, { seq, fast, rpc, tx, id, contract, block, version })
+    return replay(blood, {
+      seq,
+      ...(first && { origin: "first" as const }),
+      fast,
+      rpc,
+      tx,
+      id,
+      contract,
+      block,
+      version,
+    })
   })
   return { source: input.source as "sample" | "sepolia", races }
 }

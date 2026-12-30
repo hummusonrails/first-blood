@@ -142,6 +142,7 @@ async function check(state) {
     const collisions = ticks.some((tick, i) => i && tick.left < ticks[i - 1].right)
     return {
       width: innerWidth,
+      navGap: edges("nav")[0] - edges(".network")[1],
       theme: document.documentElement.dataset.theme,
       groups,
       gaps,
@@ -156,6 +157,7 @@ async function check(state) {
   if (inspect) console.log(state, JSON.stringify(info))
   const { width, theme, groups, gaps, columns, plot, scrub, overflows, collisions, scroll } = info
   const label = state + " " + width + " " + theme
+  assert.ok(info.navGap >= 12, label + " header spacing")
   for (const item of groups) assert.deepEqual(item, groups[0], label + " page edges")
   assert.deepEqual(plot, scrub, label + " scrub alignment")
   assert.ok(
@@ -209,7 +211,7 @@ try {
   }
   for (const light of [false, true]) {
     await theme(light)
-    for (const w of [1440, 1041, 1000, 801, 768, 601, 600, 414, 390, 375, 360, 320]) {
+    for (const w of [1440, 1041, 1000, 801, 768, 661, 601, 600, 441, 414, 390, 375, 360, 320]) {
       await resize(w)
       await check("sample")
       if (w === 390 && light) await shot("phone", true)
@@ -224,7 +226,22 @@ try {
   await resize(1280, 960)
   await source.selectOption("live")
   await page.getByRole("heading", { name: "Run on Sepolia" }).waitFor()
+  await button("Connect wallet").waitFor()
+  for (const [name, file] of [
+    ["Download collector", "first-blood.cjs"],
+    ["SHA-256", "first-blood.cjs.sha256"],
+  ]) {
+    assert.equal(await page.getByRole("link", { name }).getAttribute("href"), "./" + file)
+  }
+  await check("wallet")
+  await shot("wallet", true)
+  await resize(320, 720)
+  await check("wallet phone")
+  await shot("wallet-phone")
+  await button("Connect wallet").click()
+  await page.getByText(/browser with an Ethereum wallet/).waitFor()
   await button("Close").click()
+  await resize(1280, 960)
   assert.equal(await source.inputValue(), "sample")
   await button("Run pulse").click()
   await button("Pause").click()

@@ -1,43 +1,22 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { readFile } from "node:fs/promises"
-import { createServer, type Server } from "node:net"
 import { test } from "node:test"
-import { setTimeout as delay } from "node:timers/promises"
 import {
-  createTestClient,
   decodeFunctionData,
   encodeFunctionData,
-  http,
   parseEther,
   parseTransaction,
   type Hex,
 } from "viem"
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
-import { arbitrumSepolia } from "viem/chains"
 import { WebSocketServer, type WebSocket } from "ws"
-import { loadBlood, CHAIN_ID, TOPIC } from "../shared/blood.ts"
+import { loadBlood, TOPIC } from "../shared/blood.ts"
 import { makeCollector } from "../server/collector.ts"
 import { Feeds } from "../server/feeds.ts"
 import { createApp } from "../server/http.ts"
-import { artifact, checkEmitter, clientFor, publish, PULSE_ABI, signed } from "../server/network.ts"
+import { artifact, checkEmitter, publish, PULSE_ABI, signed } from "../server/network.ts"
 
-const host = "127.0.0.1"
-async function listen(server: Server) {
-  server.listen(0, host)
-  await once(server, "listening")
-  const address = server.address()
-  assert.ok(address && typeof address !== "string")
-  return address.port
-}
-async function waitUntil(ready: () => boolean | Promise<boolean>, message: string) {
-  for (let n = 0; n < 100; n++) {
-    if (await ready()) return
-    await delay(50)
-  }
-  assert.fail(message)
-}
+import { host, isolatedChain, listen, waitUntil } from "./local-chain.ts"
 
 test("the public app serves static files without a signing endpoint", async (t) => {
   const app = createApp()
@@ -60,47 +39,7 @@ test(
   "Anvil contract, real subscription, simulated Fast Feed and loopback UI",
   { timeout: 35_000 },
   async (t) => {
-    // Always use an isolated loopback chain and a fresh key. Do not read .env.
-    const placeholder = createServer()
-    const port = await listen(placeholder)
-    placeholder.close()
-    await once(placeholder, "close")
-    const anvil = spawn(
-      "anvil",
-      [
-        "--quiet",
-        "--accounts",
-        "0",
-        "--threads",
-        "2",
-        "--host",
-        host,
-        "--port",
-        String(port),
-        "--chain-id",
-        String(CHAIN_ID),
-      ],
-      { stdio: "ignore" },
-    )
-    const closed = once(anvil, "exit").catch(() => undefined)
-    t.after(async () => {
-      anvil.kill()
-      await closed
-    })
-    const httpUrl = "http://" + host + ":" + port
-    const client = clientFor(httpUrl)
-    await waitUntil(
-      async () =>
-        anvil.exitCode === null && (await client.getChainId().catch(() => 0)) === CHAIN_ID,
-      "Anvil did not start",
-    )
-    const local = createTestClient({
-      mode: "anvil",
-      chain: arbitrumSepolia,
-      transport: http(httpUrl),
-    })
-    const account = privateKeyToAccount(generatePrivateKey())
-    await local.setBalance({ address: account.address, value: parseEther("1") })
+    const { client, account, port } = await isolatedChain(t)
     const cap = parseEther("0.01")
     const creation = { data: artifact().data }
     await assert.rejects(signed(client, account, creation, 1n), /fee limit/)

@@ -14,7 +14,7 @@ import {
   stats,
   type Race,
 } from "../shared/race.ts"
-import { observePair, type Identity } from "../server/measurement.ts"
+import { observePair, watchWallet, type Identity } from "../server/measurement.ts"
 
 const bytes = await readFile(".cache/pulse.wasm")
 const blood = await loadBlood(bytes)
@@ -183,6 +183,58 @@ test("take first matching arrival in each lane, independent of receipt order", a
       block: 17,
     } satisfies Race)
   }
+})
+
+test("wallet races retain early arrivals, ignore lookalikes and round trip through v2", async () => {
+  for (const first of ["rpc", "fast"] as const) {
+    const watch = watchWallet(blood, key.contract, key.subscription, key.id)
+    watch.frame("rpc", notification({ transactionHash: key.id }), 1n)
+    watch.frame(
+      "fast",
+      encode({ ...fast, transaction: { ...fast.transaction, tx_hash: key.id } }),
+      2n,
+    )
+    const late = first === "rpc" ? "fast" : "rpc"
+    const packets = { fast: encode(fast), rpc: notification() }
+    watch.frame(first, packets[first], 50_000n)
+    watch.frame(first, packets[first], 60_000n)
+    if (first === "rpc") watch.frame(late, packets[late], 71_989n)
+    const pair = watch.bind(key.tx, 1)
+    pair.confirm(receipt)
+    if (first === "fast") watch.frame(late, packets[late], 71_989n)
+    const race = await pair.promise
+    assert.equal(race[first], 0)
+    assert.equal(race[late], 21)
+    assert.equal(race.origin, "first")
+    const link = new URL(pulseLink(race, "sepolia"))
+    assert.deepEqual(readLink(blood, link.hash), {
+      kind: "capture",
+      capture: { races: [race], source: "sepolia" },
+    })
+    const data = JSON.parse(exportRaces([race], "sepolia"))
+    assert.equal(data.format, "first-blood/v2")
+    for (const update of [
+      { source: "sample" },
+      { format: "first-blood/v1" },
+      { races: [{ ...race, fast: 1, rpc: 1 }] },
+      { races: [{ ...race, origin: undefined }] },
+    ])
+      assert.throws(() => readCapture(blood, JSON.stringify({ ...data, ...update })), /capture/)
+  }
+})
+
+test("early removals, disconnects and excess candidates fail closed", async () => {
+  const open = () => watchWallet(blood, key.contract, key.subscription, key.id)
+  const watch = open()
+  watch.frame("rpc", notification(), 1n)
+  watch.frame("rpc", notification({ removed: true }), 2n)
+  await assert.rejects(watch.bind(key.tx, 1).promise, /removed/)
+  const lost = open()
+  lost.fail("disconnected")
+  assert.throws(() => lost.bind(key.tx, 1), /disconnected/)
+  const flood = open()
+  for (let i = 0; i < 9; i++) flood.frame("fast", encode(fast), BigInt(i))
+  assert.throws(() => flood.bind(key.tx, 1), /Too many/)
 })
 
 test("removals, failed or unrelated receipts, block conflicts and timeouts invalidate pairs", async () => {

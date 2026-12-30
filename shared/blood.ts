@@ -14,6 +14,7 @@ type Exports = {
   memory: WebAssembly.Memory
   __wasm_call_ctors?: () => void
   blood_alloc: (bytes: number, align: number) => number
+  may_contain: (raw: number, len: number, id: number, size: number) => number
   observe: (
     raw: number,
     len: number,
@@ -39,7 +40,7 @@ export async function loadBlood(binary: ArrayBuffer | Uint8Array<ArrayBuffer>) {
   const encoder = new TextEncoder()
   let bytes = new Uint8Array(api.memory.buffer)
   let last: Uint8Array | undefined
-  return (target: Target) => {
+  function matcher(target: Target) {
     const key = encoder.encode(JSON.stringify(target))
     const hash = encoder.encode(target.tx)
     if (key.length + hash.length > keySpace)
@@ -68,6 +69,22 @@ export async function loadBlood(binary: ArrayBuffer | Uint8Array<ArrayBuffer>) {
       )
     }
   }
+  // Wallet providers can broadcast before resolving eth_sendTransaction.
+  function candidates(id: string) {
+    const key = encoder.encode(id)
+    if (key.length !== 66) throw new Error("Expected a pulse ID.")
+    return (frame: Uint8Array) => {
+      if (frame.length > FRAME_LIMIT) return false
+      if (bytes.buffer !== api.memory.buffer) bytes = new Uint8Array(api.memory.buffer)
+      if (last !== key) {
+        bytes.set(key, ptr)
+        last = key
+      }
+      bytes.set(frame, ptr + keySpace)
+      return !!api.may_contain(ptr + keySpace, frame.length, ptr, key.length)
+    }
+  }
+  return Object.assign(matcher, { candidates })
 }
 export type Blood = Awaited<ReturnType<typeof loadBlood>>
 export type Observe = ReturnType<Blood>

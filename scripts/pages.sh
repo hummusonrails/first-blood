@@ -29,7 +29,7 @@ export GIT_DIR="$(git rev-parse --absolute-git-dir)"
 export GIT_WORK_TREE="$PWD/dist"
 cd dist
 git read-tree --empty
-git add -f -- .nojekyll index.html app.js app.css app.js.LEGAL.txt pulse.wasm social.png \
+git add -f -- .nojekyll index.html app.js app.css chunk-*.js first-blood.cjs first-blood.cjs.sha256 pulse.wasm social.png \
   LICENSE.txt THIRD_PARTY_NOTICES.txt arbitrum.svg blood.svg \
   fonts/OpenMono-OFL.txt fonts/anton-OFL.txt fonts/anton.woff2 \
   fonts/openmono-brand-700.woff2 fonts/openmono-kinky-400.woff2

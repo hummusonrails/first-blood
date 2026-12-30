@@ -18,6 +18,7 @@ function bytes(raw: RawData) {
 export class Feeds {
   subscription = ""
   status = "Connecting to standard RPC…"
+  access: "checking" | "missing" | "occupied" = "checking"
   listener?: Listener
   private rpc?: WebSocket
   private fast?: WebSocket
@@ -40,6 +41,7 @@ export class Feeds {
 
   connect() {
     if (this.stopped || this.rpc) return
+    clearTimeout(this.retry)
     let rpc: WebSocket
     try {
       rpc = new WebSocket(this.options.rpc, {
@@ -54,7 +56,10 @@ export class Feeds {
     this.rpc = rpc
     this.watchdog = setTimeout(() => this.reset("RPC subscription timed out."), 12000)
     rpc.on("error", () => {
-      if (this.rpc === rpc) this.reset("Standard RPC connection failed.")
+      if (this.rpc === rpc) {
+        this.access = "checking"
+        this.reset("Standard RPC connection failed.")
+      }
     })
     rpc.on("close", () => {
       if (this.rpc === rpc) this.reset("Standard RPC disconnected.")
@@ -124,11 +129,18 @@ export class Feeds {
       const now = process.hrtime.bigint()
       if (this.fast === fast) this.listener?.frame("fast", bytes(raw), now)
     })
-    fast.on("unexpected-response", (_, res) => {
+    fast.on("unexpected-response", (req, res) => {
       res.resume()
+      req.destroy()
       if (this.fast === fast) {
         this.delay = 30_000
-        this.reset("Fast Feed rejected access. Check the active ticket and key.")
+        this.access =
+          res.statusCode === 401 ? "missing" : res.statusCode === 429 ? "occupied" : "checking"
+        this.reset(
+          this.access === "occupied"
+            ? "This ticket is in use. Close the other Fast Feed connection."
+            : "Fast Feed rejected access. Check the active ticket and key.",
+        )
       }
     })
     fast.on("error", () => {
@@ -139,6 +151,7 @@ export class Feeds {
     })
     fast.on("open", () => {
       if (this.fast !== fast) return
+      this.access = "checking"
       this.delay = 1500
       this.status = "Both feeds connected."
       let waitingFast = false

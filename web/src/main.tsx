@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Activity, ArrowUpRight, ChevronDown, CircleHelp, Moon, Sun, X } from "lucide-react"
+import {
+  Activity,
+  ArrowUpRight,
+  ChevronDown,
+  CircleHelp,
+  Moon,
+  Sun,
+  Wallet as WalletIcon,
+  X,
+} from "lucide-react"
 import { loadBlood, type Blood } from "../../shared/blood.ts"
 import {
   CAPTURE_LIMIT,
@@ -17,14 +26,23 @@ import { Mark, Wordmark } from "./Mark.tsx"
 import { Monitor } from "./Monitor.tsx"
 import { Explain, REPO } from "./Explain.tsx"
 import { History } from "./History.tsx"
+import type { WalletControl } from "./Wallet.tsx"
 import "./style.css"
 
+const Wallet = lazy(() =>
+  import("./Wallet.tsx").catch(() => ({
+    default: () => (
+      <p role="alert">Couldn’t load the wallet module. Reload the page to try again.</p>
+    ),
+  })),
+)
 const token = document.body.dataset.session
-const isLocal = location.hostname === "127.0.0.1" && !!token
+const signerMode = location.hostname === "127.0.0.1" && !!token
+const standalone = location.hostname === "127.0.0.1" && !!document.body.dataset.wallet
 type Source = "sample" | "capture" | "live"
 
 async function requestSession(send = false): Promise<Session> {
-  if (!isLocal) throw new Error("The local collector is unavailable.")
+  if (!signerMode) throw new Error("The local collector is unavailable.")
   const response = await fetch(
     send ? "./api/pulse" : "./api/session",
     send
@@ -58,14 +76,16 @@ function App() {
   const [loadingError, setLoadingError] = useState(false)
   const [examples, setExamples] = useState<Race[]>([])
   const [capture, setCapture] = useState<{ races: Race[]; source: "sepolia" | "sample" }>()
-  const [source, setSource] = useState<Source>(isLocal ? "live" : "sample")
+  const [source, setSource] = useState<Source>(signerMode ? "live" : "sample")
   const [session, setSession] = useState<Session>()
   const [offline, setOffline] = useState(false)
   const [sending, setSending] = useState(false)
   const [selected, setSelected] = useState<number>()
   const [cycle, setCycle] = useState(0)
   const [animate, setAnimate] = useState(false)
-  const [dialog, setDialog] = useState<"guide" | "live">("guide")
+  const [showWallet, setShowWallet] = useState(standalone)
+  const walletDialog = useRef<HTMLDialogElement>(null)
+  const wallet = useRef<WalletControl>(null)
   const alert = useRef<HTMLDivElement>(null)
   const help = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -110,12 +130,14 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    if (!blood || isLocal) return
+    if (!blood || signerMode) return
     const engine = blood
     function restore() {
+      if (location.hash === "#live") return openWallet()
       try {
         const shared = readLink(engine, location.hash)
         if (!shared) return
+        walletDialog.current?.close()
         setError("")
         if (shared.kind === "builtin") {
           const start = Math.max(1, shared.seq - 7)
@@ -138,7 +160,7 @@ function App() {
     return () => window.removeEventListener("hashchange", restore)
   }, [blood])
   useEffect(() => {
-    if (!live || sending) return
+    if (!signerMode || !live || sending) return
     let active = true
     let timeout = 0
     async function refresh() {
@@ -164,9 +186,13 @@ function App() {
     if (error) alert.current?.scrollIntoView({ block: "nearest" })
   }, [error])
 
-  function open(kind: "guide" | "live") {
-    setDialog(kind)
-    help.current?.showModal()
+  useEffect(() => {
+    if (standalone && !location.hash) walletDialog.current?.showModal()
+  }, [])
+
+  function openWallet() {
+    setShowWallet(true)
+    walletDialog.current?.showModal()
   }
   function clearLink() {
     if (/^#(pulse|sample)=/.test(location.hash)) {
@@ -182,7 +208,7 @@ function App() {
   }
   function pick(value: string) {
     if (value === "open") picker.current?.click()
-    else if (value === "live" && !isLocal) open("live")
+    else if (value === "live" && !signerMode && !session?.ready) openWallet()
     else choose(value as Source)
   }
   async function importFile(file: File | undefined) {
@@ -223,13 +249,13 @@ function App() {
       if (!session?.ready || offline) return
       setSending(true)
       try {
-        const next = await requestSession(true)
+        const next = signerMode ? await requestSession(true) : await wallet.current!.send()
         setSession(next)
         if (next.races.at(-1)?.tx === next.latestTx && next.latestTx !== session.latestTx)
           play(undefined, false)
       } catch (e) {
         setError((e as Error).message)
-        setOffline(true)
+        setOffline(signerMode)
       } finally {
         setSending(false)
       }
@@ -261,7 +287,18 @@ function App() {
           <span>Arbitrum Sepolia</span>
         </div>
         <nav aria-label="Project">
-          <button type="button" className="text-button" onClick={() => open("guide")}>
+          {!signerMode && (
+            <button
+              type="button"
+              className="text-button launch"
+              title="Run live on Arbitrum Sepolia"
+              onClick={openWallet}
+            >
+              <WalletIcon />
+              <span>Run live</span>
+            </button>
+          )}
+          <button type="button" className="text-button" onClick={() => help.current?.showModal()}>
             <CircleHelp />
             <span>How it works</span>
           </button>
@@ -297,7 +334,7 @@ function App() {
               <option value="sample">Sample data</option>
               {capture && <option value="capture">Imported capture</option>}
               <option value="open">Open capture…</option>
-              <option value="live">{isLocal ? "Live Sepolia" : "Run on Sepolia…"}</option>
+              <option value="live">{signerMode ? "Live Sepolia" : "Run on Sepolia…"}</option>
             </select>
           </label>
           <input
@@ -361,9 +398,17 @@ function App() {
           </span>
           {session && (
             <small>
-              {session.remaining} sends left · {session.feeLimit} ETH max per send ·{" "}
-              {session.missed} incomplete
+              {session.remaining} sends left ·{" "}
+              {signerMode
+                ? session.feeLimit + " ETH max per send"
+                : "Wallet confirmation per pulse"}{" "}
+              · {session.missed} incomplete
             </small>
+          )}
+          {!signerMode && !pending && !session?.ready && (
+            <button className="text-button" onClick={openWallet}>
+              Open setup
+            </button>
           )}
           {session?.latestTx && (
             <a
@@ -375,6 +420,9 @@ function App() {
             </a>
           )}
         </div>
+      )}
+      {displayed?.origin === "first" && (
+        <p className="notice">Wallet pulse · 0 ms marks the first arrival on either feed.</p>
       )}
       <div ref={scope}>
         <Monitor
@@ -433,32 +481,34 @@ function App() {
       >
         <article>
           <div className="history-head">
-            <h2 id="guide-title">{dialog === "guide" ? "How it works" : "Run on Sepolia"}</h2>
+            <h2 id="guide-title">How it works</h2>
             <button className="icon" aria-label="Close" onClick={() => help.current?.close()}>
               <X />
             </button>
           </div>
-          {dialog === "guide" && (
-            <>
-              <p>
-                Blood matches the same Solidity event on Fast Feed and standard RPC. Each peak marks
-                when a message arrived. The earlier peak wins.
-              </p>
-              <p>
-                In sample mode, your browser runs Blood as WebAssembly on simulated messages with
-                preset arrival times. Slow the replay or drag the timeline to inspect the gap.
-              </p>
-              <p>
-                Open <b>How fast is Blood?</b> below the chart to compare the time Blood and
-                TypeScript take to process the same messages.
-              </p>
-              <h3>Real measurements</h3>
-            </>
-          )}
           <p>
-            The local collector timestamps both messages before Blood parses them. You need a
-            disposable Sepolia signer, a WebSocket RPC and an active Fast Feed ticket. TEST buys
-            access for a round. Sepolia ETH pays gas.
+            Blood matches the same Solidity event on Fast Feed and standard RPC. Each peak marks
+            when a message arrived. The earlier peak wins.
+          </p>
+          <p>
+            In sample mode, your browser runs Blood as WebAssembly on simulated messages with preset
+            arrival times. Slow the replay or drag the timeline to inspect the gap.
+          </p>
+          <p>
+            Open <b>How fast is Blood?</b> below the chart to compare the time Blood and TypeScript
+            take to process the same messages.
+          </p>
+          <h3>Real measurements</h3>
+          <p>
+            {signerMode ? (
+              <>Your local CLI signer sends each pulse.</>
+            ) : (
+              <>
+                Choose <b>Run live</b> to connect your browser wallet and a local collector.
+              </>
+            )}{" "}
+            TEST buys Fast Feed access for the next round. Sepolia ETH pays gas. The collector
+            timestamps both messages before Blood parses them.
           </p>
           <p>
             Use <b>Share pulse</b> for one replay or export the session as JSON and choose{" "}
@@ -469,6 +519,44 @@ function App() {
           </a>
         </article>
       </dialog>
+      {!signerMode && (
+        <dialog
+          ref={walletDialog}
+          aria-labelledby="wallet-title"
+          onClose={() => {
+            if (location.hash === "#live")
+              history.replaceState(null, "", location.pathname + location.search)
+          }}
+          onClick={(e) => {
+            if (e.target === walletDialog.current) walletDialog.current.close()
+          }}
+        >
+          <article>
+            <div className="history-head">
+              <h2 id="wallet-title">Run on Sepolia</h2>
+              <button
+                className="icon"
+                aria-label="Close"
+                onClick={() => walletDialog.current?.close()}
+              >
+                <X />
+              </button>
+            </div>
+            {showWallet && (
+              <Suspense fallback={<p role="status">Loading wallet…</p>}>
+                <Wallet
+                  ref={wallet}
+                  onSession={setSession}
+                  onLive={() => {
+                    choose("live")
+                    walletDialog.current?.close()
+                  }}
+                />
+              </Suspense>
+            )}
+          </article>
+        </dialog>
+      )}
     </main>
   )
 }

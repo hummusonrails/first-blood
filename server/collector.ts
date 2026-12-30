@@ -5,7 +5,7 @@ import { loadBlood, TOPIC, type Blood } from "../shared/blood.ts"
 import { MAX_RACES, type Race } from "../shared/race.ts"
 import type { Session } from "../shared/session.ts"
 import { Feeds } from "./feeds.ts"
-import { observePair } from "./measurement.ts"
+import { observePair, removedRace } from "./measurement.ts"
 import {
   apiKey,
   checkEmitter,
@@ -55,27 +55,11 @@ export function makeCollector({
     frame(lane, bytes, arrival) {
       measurement?.frame(lane, bytes, arrival)
       if (lane !== "rpc" || !races.length) return
-      // A later reorg may remove an already displayed log. Remove the
-      // entire observation instead of re-timing its replacement.
-      try {
-        const msg = JSON.parse(new TextDecoder().decode(bytes))
-        const log = msg.params?.result
-        if (!log?.removed || msg.params?.subscription !== feeds.subscription) return
-        const previous = races.find((r) => r.tx === log.transactionHash?.toLowerCase())
-        if (!previous) return
-        const inspect = blood({
-          tx: previous.tx,
-          contract,
-          topic: TOPIC,
-          id: previous.id,
-          subscription: feeds.subscription,
-        })
-        if (inspect(bytes, "rpc", 0n, 0n) !== -2) return
+      const previous = removedRace(blood, races, feeds.subscription, bytes)
+      if (previous) {
         races = races.filter((r) => r !== previous)
         missed++
         status = "RPC removed pulse " + previous.seq + ". Updated session counts."
-      } catch {
-        /* An unrecognized notification cannot remove a recorded pulse. */
       }
     },
     dropped() {
