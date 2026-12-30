@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+web/public
+dist
+contracts
+node_modules
+.cache
+.tools
+captures

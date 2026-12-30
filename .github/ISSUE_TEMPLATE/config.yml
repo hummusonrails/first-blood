@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sepolia setup
+    url: https://github.com/hummusonrails/first-blood/blob/main/Docs/Getting-started.md
+    about: Check ticket timing, configuration and testnet funds.
+  - name: Report a security issue
+    url: https://github.com/hummusonrails/first-blood/blob/main/SECURITY.md
+    about: Use a private channel for any risk to a signer or feed key.

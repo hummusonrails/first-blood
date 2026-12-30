@@ -1,0 +1,31 @@
+namespace pulse
+
+fn target() -> str {
+    r#"{"tx":"0xabc","contract":"0xdef","topic":"0x123","id":"0x456","subscription":"sub"}"#
+}
+
+test "v1 and v2 match the event in any log position" {
+    let frame = r#"{"version":1,"transaction":{"tx_hash":"0xAbC","receipt":{"status":1,"logs":[{"address":"0x000"},{"address":"0xdef","topics":["0x123","0x456"],"data":"0x"}]}}}"#
+    assert observe(frame, target(), "0xabc", 0, 1_000, 111_999) == 110
+    let v2 = frame.replace(r#""version":1"#, r#""version":2,"kind":"Transaction""#)
+    assert observe(v2, target(), "0xabc", 0, 1, 1) == 0
+    assert observe(v2.replace("Transaction", "PGARoundEnd"), target(), "0xabc", 0, 0, 1) == -1
+    assert observe(frame.replace("0x456", "0x654"), target(), "0xabc", 0, 0, 1) == -1
+    assert observe(frame.replace(r#""status":1"#, r#""status":0"#), target(), "0xabc", 0, 0, 1) == -1
+}
+
+test "standard log must belong to the active subscription" {
+    let frame = r#"{"method":"eth_subscription","params":{"subscription":"sub","result":{"transactionHash":"0xabc","address":"0xDEF","topics":["0x123","0x456"],"data":"0x","removed":false}}}"#
+    assert observe(frame, target(), "0xabc", 1, 5, 2_005) == 2
+    assert observe(frame.replace("false", "true"), target(), "0xabc", 1, 0, 0) == -2
+    assert observe(frame.replace(r#""sub""#, r#""old""#), target(), "0xabc", 1, 0, 0) == -1
+    assert observe(frame, target(), "0xabc", 1, 900, 2) == -1
+    assert observe(frame, target(), "0xabc", 0, 0, 1) == -1
+}
+
+test "malformed frames never count" {
+    for raw in ["", "{", "[]", "0", "{}", "{}{}", "null"] {
+        assert observe(raw, target(), "0xabc", 0, 0, 1) == -1
+        assert observe(raw, target(), "0xabc", 1, 0, 1) == -1
+    }
+}

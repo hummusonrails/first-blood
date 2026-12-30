@@ -1,0 +1,208 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { test } from "node:test"
+import { toEventSelector, type Hex, type TransactionReceipt } from "viem"
+import { CHAIN_ID, FRAME_LIMIT, TOPIC, loadBlood } from "../shared/blood.ts"
+import { corpus, reference, FRAME_COUNTS } from "../shared/benchmark.ts"
+import {
+  example,
+  envelopes,
+  exportRaces,
+  readCapture,
+  replay,
+  stats,
+  type Race,
+} from "../shared/race.ts"
+import { observePair, type Identity } from "../server/measurement.ts"
+
+const bytes = await readFile(".cache/pulse.wasm")
+const blood = await loadBlood(bytes)
+const sample = example(blood, 8)
+const { target, fast, rpc } = envelopes(sample)
+const key = target as Identity
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value))
+const blockHash: Hex = ("0x" + "ef".repeat(32)) as Hex
+const log = { ...rpc.params.result, blockHash }
+const notification = (changes = {}) =>
+  encode({ ...rpc, params: { ...rpc.params, result: { ...log, ...changes } } })
+const receipt = {
+  status: "success",
+  transactionHash: key.tx,
+  blockHash,
+  blockNumber: 17n,
+  logs: [log],
+} as unknown as TransactionReceipt
+
+test("Blood Wasm has no host imports and uses the deployed event selector", () => {
+  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(bytes)), [])
+  assert.equal(TOPIC, toEventSelector("Pulse(bytes32)"))
+})
+
+test("both feed versions, subscription, case and microsecond precision", () => {
+  const inspect = blood(key)
+  const start = 123456789012345678n
+  const seen = start + 34567n
+  const tx = { ...fast.transaction, tx_hash: target.tx.toUpperCase() }
+  for (const version of [1, 2]) {
+    assert.equal(inspect(encode({ ...fast, version, transaction: tx }), "fast", start, seen), 34)
+  }
+  assert.equal(inspect(notification(), "rpc", start, seen), 34)
+  assert.equal(inspect(notification({ removed: true }), "rpc", start, seen), -2)
+  assert.equal(inspect(notification(), "rpc", seen, start), -1)
+  assert.equal(inspect(notification(), "rpc", start, start), 0)
+  assert.equal(inspect(encode(fast), "rpc", start, seen), -1)
+  assert.equal(inspect(notification(), "fast", start, seen), -1)
+  assert.equal(
+    inspect(encode({ ...rpc, params: { ...rpc.params, subscription: "old" } }), "rpc", start, seen),
+    -1,
+  )
+  assert.equal(
+    inspect(
+      Buffer.from(JSON.stringify(fast).replace(target.tx, "\\u0030" + target.tx.slice(1))),
+      "fast",
+      start,
+      seen,
+    ),
+    34,
+  )
+})
+
+test("a hash elsewhere in the frame cannot admit an unrelated event", () => {
+  const inspect = blood(key)
+  for (const update of [
+    { data: "0x01" },
+    { address: "0xdead" },
+    { topics: [TOPIC] },
+    { topics: [TOPIC, key.id, key.id] },
+    { topics: [key.id, TOPIC] },
+    { transactionHash: "0x00", other: key.tx },
+    { topics: [TOPIC, "0x00"] },
+  ])
+    assert.equal(inspect(notification(update), "rpc", 0n, 0n), -1)
+  for (const value of [
+    { ...fast, kind: "PGARoundEnd" },
+    { ...fast, version: 3 },
+    { ...fast, other: key.tx, transaction: { ...fast.transaction, tx_hash: "0xdead" } },
+    {
+      ...fast,
+      transaction: { ...fast.transaction, receipt: { ...fast.transaction.receipt, status: 0 } },
+    },
+    { ...fast, transaction: { ...fast.transaction, receipt: { status: 1, logs: [] } } },
+  ])
+    assert.equal(inspect(encode(value), "fast", 0n, 0n), -1)
+  for (const frame of [
+    Buffer.alloc(0),
+    Buffer.alloc(FRAME_LIMIT + 1),
+    Buffer.from(JSON.stringify(fast) + "{}"),
+    encode(fast).subarray(0, -1),
+  ]) {
+    assert.equal(inspect(frame, "fast", 0n, 0n), -1)
+  }
+  assert.equal(inspect(encode(fast), "fast", 1n, 2001n), 2)
+})
+
+test("interleaved targets share memory safely and the benchmark paths agree per frame", () => {
+  for (const size of FRAME_COUNTS) {
+    const { target, frames } = corpus(size)
+    assert.equal(frames.length, size)
+    const inspect = blood(target)
+    const baseline = reference(target),
+      guarded = reference(target, true)
+    const previous = blood(key)
+    let matched = 0
+    for (const [frame, lane] of frames) {
+      assert.equal(previous(encode(fast), "fast", 1n, 2001n), 2)
+      const actual = inspect(frame, lane, 1000n, 11000n)
+      assert.equal(actual, baseline(frame, lane, 1000n, 11000n))
+      assert.equal(actual, guarded(frame, lane, 1000n, 11000n))
+      if (actual >= 0) matched++
+    }
+    assert.equal(matched, 2)
+  }
+})
+
+test("signed nearest-rank gaps include RPC wins, ties and empty sessions", () => {
+  assert.deepEqual(stats([]), { fastWins: 0, rpcWins: 0, ties: 0, median: null, p95: null })
+  const pairs = [-700, 0, 150, 350].map((n) => ({ ...sample, fast: 1000, rpc: 1000 + n }))
+  assert.deepEqual(stats(pairs), { fastWins: 2, rpcWins: 1, ties: 1, median: 0, p95: 350 })
+})
+
+test("capture round trips only allowlisted public fields and rejects implausible values", () => {
+  const item = { ...sample, block: 15, private: "discard" }
+  const json = exportRaces([item], "sepolia")
+  assert.ok(!json.includes("discard"))
+  assert.deepEqual(readCapture(blood, json), {
+    source: "sepolia",
+    races: [{ ...sample, block: 15 }],
+  })
+  assert.deepEqual(replay(blood, sample), sample)
+  assert.equal(readCapture(blood, exportRaces([sample], "sample")).source, "sample")
+  const data = JSON.parse(json)
+  for (const update of [
+    { source: "live" },
+    { chainId: 42161 },
+    { format: "other" },
+    { races: [] },
+    { races: [item, { ...item, seq: 9 }] },
+    { races: Array(101).fill(item) },
+    ...[
+      { seq: 0 },
+      { rpc: -1 },
+      { rpc: null },
+      { fast: 20_000_001 },
+      { fast: 0.1 },
+      { tx: "0x" },
+      { id: 1 },
+      { version: 3 },
+      { contract: "bad" },
+      { block: 0 },
+    ].map((change) => ({ races: [{ ...item, ...change }] })),
+  ])
+    assert.throws(() => readCapture(blood, JSON.stringify({ ...data, ...update })), /capture/)
+  assert.throws(() => readCapture(blood, "["), /capture/)
+  assert.throws(() => readCapture(blood, " ".repeat(1_000_001)), /capture/)
+  assert.equal(data.chainId, CHAIN_ID)
+})
+
+test("take first matching arrival in each lane, independent of receipt order", async () => {
+  for (const order of ["receipt first", "receipt last"]) {
+    const pair = observePair(blood, key, 2, 1000n)
+    if (order === "receipt first") pair.confirm(receipt)
+    pair.frame("rpc", notification({ address: "0x0000" }), 2000n)
+    pair.frame("rpc", notification(), 3000n)
+    pair.frame("rpc", notification(), 5000n)
+    pair.frame("fast", encode(fast), 9000n)
+    pair.frame("fast", encode(fast), 10000n)
+    if (order === "receipt last") pair.confirm(receipt)
+    assert.deepEqual(await pair.promise, {
+      ...sample,
+      seq: 2,
+      fast: 8,
+      rpc: 2,
+      block: 17,
+    } satisfies Race)
+  }
+})
+
+test("removals, failed or unrelated receipts, block conflicts and timeouts invalidate pairs", async () => {
+  const pair = observePair(blood, key, 1, 0n)
+  pair.frame("rpc", notification(), 1000n)
+  pair.frame("rpc", notification({ removed: true }), 2000n)
+  await assert.rejects(pair.promise, /removed/)
+  for (const update of [
+    { status: "reverted" },
+    { transactionHash: key.id },
+    { logs: [] },
+    { blockHash: key.id },
+  ]) {
+    const pair = observePair(blood, key, 1, 0n)
+    pair.frame("fast", encode(fast), 2000n)
+    pair.frame("rpc", notification(), 3000n)
+    pair.confirm({ ...receipt, ...update } as TransactionReceipt)
+    await assert.rejects(pair.promise, /different blocks|did not confirm/)
+  }
+  const late = observePair(blood, key, 1, 0n, 5)
+  late.frame("fast", encode(fast), 5000001n)
+  await assert.rejects(late.promise, /timing window/)
+  await assert.rejects(observePair(blood, key, 1, 0n, 5).promise, /Timed out/)
+})

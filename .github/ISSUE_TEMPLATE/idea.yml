@@ -1,0 +1,16 @@
+name: Idea
+description: Suggest a change to the demo, collector or docs
+title: "[Idea] "
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should someone be able to do?
+      description: A short example from a replay or capture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How would you check it?
+      description: Include a test case or measurement if you have one.

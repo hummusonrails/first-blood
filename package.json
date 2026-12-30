@@ -1,0 +1,47 @@
+{
+  "name": "first-blood",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Race Arbitrum Fast Feed against standard RPC logs with a Blood WebAssembly stopwatch.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "bootstrap": "bash scripts/bootstrap-blood.sh",
+    "blood": "bash scripts/blood.sh",
+    "build": "bash scripts/blood.sh build && node scripts/build.mjs",
+    "dev": "pnpm build && node server/main.ts",
+    "preview": "node server/main.ts",
+    "live": "pnpm build && node --env-file-if-exists=.env server/main.ts --live",
+    "sepolia": "node --env-file-if-exists=.env scripts/sepolia.ts",
+    "contracts": "bash scripts/contracts.sh",
+    "bench": "node scripts/bench.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "test:ui": "node test/ui.mjs",
+    "pages:prepare": "pnpm check && pnpm test:ui && bash scripts/pages.sh",
+    "test:local": "node --test test/anvil.test.ts",
+    "format": "prettier --write web/src scripts shared server test package.json tsconfig.json && pnpm contracts fmt",
+    "check": "pnpm build && pnpm typecheck && pnpm blood lint && pnpm blood test && pnpm contracts fmt --check && pnpm contracts test && pnpm test"
+  },
+  "dependencies": {
+    "lucide-react": "1.60.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.57.7",
+    "ws": "8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "prettier": "3.9.10",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,135 @@
+import { useState } from "react"
+import { ArrowUpRight, ChevronDown, CodeXml } from "lucide-react"
+import { benchmark, FRAME_COUNTS, type FrameCount, type Benchmark } from "../../shared/benchmark.ts"
+import type { Blood } from "../../shared/blood.ts"
+
+export const REPO = "https://github.com/hummusonrails/first-blood"
+const protocol =
+  "https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed"
+export function Explain({ blood }: { blood: Blood | undefined }) {
+  const [scores, setScores] = useState<Benchmark>()
+  const [size, setSize] = useState<FrameCount>(32)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  async function run() {
+    if (!blood || busy) return
+    setBusy(true)
+    setError(false)
+    try {
+      setScores(await benchmark(blood, size))
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <details id="tech" className="technical">
+      <summary>
+        <CodeXml />
+        Where does the speed come from?
+        <ChevronDown />
+      </summary>
+      <div className="technical-body">
+        <div>
+          <h3>One event, two delivery paths</h3>
+          <p>
+            Arbitrum’s sequencer can stream a partial receipt on Fast Feed as soon as it executes a
+            transaction. An RPC node usually emits the <code>eth_subscribe</code> log after
+            processing the block. Provider queues and network jitter can reverse the order. Neither
+            arrival proves finality.
+          </p>
+          <p>
+            The collector samples one monotonic clock, <code>process.hrtime.bigint()</code>, just
+            before broadcast and on entry to each WebSocket callback. The gap{" "}
+            <code>tRPC − tFast</code> includes transport and event loop scheduling. Both timestamps
+            precede parsing.
+          </p>
+          <h3>Where Blood can save CPU time</h3>
+          <p>
+            The same Blood module runs in Node and this browser. It scans UTF-8 bytes in a reusable
+            Wasm buffer for the transaction hash. A miss skips JSON decoding. Escaped strings take
+            the full parsing path.
+          </p>
+          <pre>
+            <code>
+              {
+                "if !candidate(raw, hash) { return -1 }\nlet result = try classify(raw, target, lane)"
+              }
+            </code>
+          </pre>
+          <p>
+            On a hit, <code>std.json.Cursor</code> checks the envelope, hash, emitter, event
+            signature and indexed ID without building a JavaScript object graph. Each frame still
+            costs a copy into Wasm. Faster rejection can reduce queueing for later messages. The
+            delivery gap measures a different effect.
+          </p>
+          <div className="links">
+            <a href={REPO + "/blob/main/engine/main.blood"} target="_blank" rel="noreferrer">
+              Blood source <ArrowUpRight />
+            </a>
+            <a href={protocol} target="_blank" rel="noreferrer">
+              Wire format <ArrowUpRight />
+            </a>
+          </div>
+        </div>
+        <div>
+          <h3>Benchmark this browser</h3>
+          <p>
+            Each pass includes two matching frames. Add unrelated transactions to see what early
+            rejection buys. Both TypeScript paths decode UTF-8. The guarded one checks for the hash
+            before <code>JSON.parse</code>.
+          </p>
+          <p>
+            Compare median time per frame over nine warmed batches. The harness rotates execution
+            order, checks each result and includes the Wasm copy. Network I/O is excluded. Lower is
+            faster.
+          </p>
+          <div className="bench-controls">
+            <label className="select">
+              <span>2 of {size} match</span>
+              <ChevronDown />
+              <select
+                aria-label="Benchmark workload"
+                disabled={busy}
+                value={size}
+                onChange={(e) => {
+                  setScores(undefined)
+                  setError(false)
+                  setSize(Number(e.target.value) as FrameCount)
+                }}
+              >
+                {FRAME_COUNTS.map((n) => (
+                  <option key={n} value={n}>
+                    2 of {n} match
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="outline" disabled={!blood || busy} onClick={run}>
+              {busy ? "Measuring…" : scores ? "Run again" : "Run benchmark"}
+            </button>
+          </div>
+          <div aria-live="polite">
+            {scores?.map((row) => (
+              <div className="bench-row" key={row.name}>
+                <span>{row.name}</span>
+                <b>{row.micros.toFixed(3)} µs</b>
+              </div>
+            ))}
+            {error && (
+              <p role="alert">Benchmark failed its consistency check. Reload and try again.</p>
+            )}
+          </div>
+          <p>
+            If every frame matches, the scan adds work. Guarded JavaScript can also win on sparse
+            traffic. Your engine, hardware and system load all matter.
+          </p>
+          <a href={REPO + "/blob/main/shared/benchmark.ts"} target="_blank" rel="noreferrer">
+            Benchmark source <ArrowUpRight />
+          </a>
+        </div>
+      </div>
+    </details>
+  )
+}

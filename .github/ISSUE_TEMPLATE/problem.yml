@@ -1,0 +1,33 @@
+name: Problem
+description: Report unexpected behavior
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Keep secrets, full provider URLs, private keys and raw transactions out of the report.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where did it happen?
+      options:
+        - Sample replay
+        - Imported capture
+        - Blood benchmark
+        - Sepolia setup
+        - Local collector
+        - Build or tests
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include expected and actual results. Use sample data where possible.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS and relevant tool versions
+    validations:
+      required: true
