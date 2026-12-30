@@ -19,10 +19,13 @@ export type WalletSession = Session & {
   digest: Hex
   contract?: Address
   access: "checking" | "missing" | "occupied" | "active"
+  // Older protocol 1 collectors retry on their own and omit this field.
+  connection?: { attempt: number; retryAt?: number; canRetry: boolean }
 }
 export type WalletCommand =
   | { action: "status" }
   | { action: "attach"; contract: Address }
+  | { action: "retry"; contract: Address }
   | { action: "arm"; contract: Address; id: Hex }
   | { action: "cancel"; id: Hex }
   | { action: "confirm"; id: Hex; tx: Hex; owner: Address }

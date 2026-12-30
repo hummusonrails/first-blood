@@ -13,7 +13,7 @@ import { CHAIN_ID } from "../../shared/blood.ts"
 import { verifyEmitter } from "../../shared/emitter.ts"
 import { requireThat, safeError, TICKETS } from "../../shared/sepolia.ts"
 import { WALLET_URL, type Session, type WalletSession } from "../../shared/session.ts"
-import { readRound, type Round } from "../../shared/tickets.ts"
+import { readWalletRound, ticketKey, type Round, type WalletRound } from "../../shared/tickets.ts"
 import {
   client,
   collector,
@@ -71,30 +71,81 @@ function ticketAction(quote: Round) {
   }
 }
 
+type Receipt = { owner: Address; digest: Hex; round: bigint }
+function ticketStatus(quote: WalletRound, digest: Hex, receipt?: Receipt) {
+  const check = (round: bigint, count: bigint) =>
+    receipt?.round === round && receipt.digest === digest
+      ? "match"
+      : ticketKey(quote.purchases, round, count, digest)
+  const current = check(quote.round - 1n, quote.quota)
+  const next = check(quote.round, quote.alreadyBought)
+  const upcoming = current === "none" || (current !== "match" && next === "match")
+  const key = upcoming ? next : current
+  const time = when(quote.end)
+  if (key === "none") {
+    if (receipt?.digest === digest && receipt.round + 1n < quote.round)
+      return { held: false, text: "Your previous ticket expired." }
+    return { held: false, text: "" }
+  }
+  const timing = upcoming ? "Access starts at " : "This round ends at "
+  const detail =
+    key === "different"
+      ? "This ticket uses a different key. Use the original collector."
+      : key === "unknown"
+        ? "This wallet has a ticket. Choose Refresh to verify the key."
+        : "Ticket matches this collector."
+  return {
+    held: true,
+    matchedNow: current === "match",
+    waiting: upcoming && key === "match",
+    text: detail + " " + timing + time + ".",
+  }
+}
+
 export default function Wallet({ ref, onSession, onLive }: Props) {
   const [choices, setChoices] = useState<Choice[]>([])
   const [choice, setChoice] = useState(0)
   const [account, setAccount] = useState<Connection>()
-  const [quote, setQuote] = useState<Round>()
+  const [quote, setQuote] = useState<WalletRound>()
   const [code, setCode] = useState(localPairing || "")
   const [input, setInput] = useState("")
   const [observer, setObserver] = useState<WalletSession>()
   const [offline, setOffline] = useState("")
   const [emitter, setEmitter] = useState(savedEmitter)
   const [reviewed, setReviewed] = useState(false)
-  const [purchased, setPurchased] = useState<{ digest: Hex; round: bigint }>()
+  const [purchased, setPurchased] = useState<Receipt>()
   const [progress, setProgress] = useState("")
   const [error, setError] = useState("")
   const [latest, setLatest] = useState<Hex>()
   const generation = useRef(0)
+  const retriedRound = useRef<bigint | undefined>(undefined)
   const locked = useRef(false)
   const connected = account?.chain === CHAIN_ID
   const paired = observer && !offline
   const ready = paired && observer.ready && connected
   const busy = !!progress
   const action = quote && ticketAction(quote)
-  const activating =
-    purchased && purchased.digest === observer?.digest && quote?.round === purchased.round + 1n
+  const ticket =
+    quote &&
+    observer &&
+    ticketStatus(
+      quote,
+      observer.digest,
+      purchased?.owner === account?.owner ? purchased : undefined,
+    )
+  const feedStatus =
+    observer?.access === "active"
+      ? observer.status +
+        (ticket?.matchedNow && quote ? " This round ends at " + when(quote.end) + "." : "")
+      : [
+          ticket?.text,
+          ticket?.waiting &&
+            observer?.access === "missing" &&
+            "This response is normal until then.",
+          observer?.status,
+        ]
+          .filter(Boolean)
+          .join(" ")
   const shortfall = quote && quote.price - quote.wallet - quote.credit
 
   useEffect(() => {
@@ -179,12 +230,10 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
         ...observer,
         ready: !!ready && !busy,
         status:
-          progress ||
-          offline ||
-          (!connected ? "Reconnect your wallet in Run live." : observer.status),
+          progress || offline || (!connected ? "Reconnect your wallet in Run live." : feedStatus),
       },
     )
-  }, [observer, ready, connected, busy, progress, offline, onSession])
+  }, [observer, ready, connected, busy, progress, offline, feedStatus, onSession])
 
   async function run(label: string, job: () => Promise<void>) {
     if (locked.current) return
@@ -201,11 +250,38 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
     }
   }
 
+  async function retryConnection() {
+    requireThat(observer?.contract && paired, "Pair the collector and choose an emitter.")
+    setObserver(
+      await collector(code, { action: "retry", contract: observer.contract }, observer.digest),
+    )
+  }
+
+  // Bring the next attempt forward once when this collector's ticket becomes
+  // valid. A late poll or another tab may already have connected in the meantime.
+  useEffect(() => {
+    if (
+      !quote ||
+      !ticket?.matchedNow ||
+      retriedRound.current === quote.round ||
+      busy ||
+      !connected ||
+      !paired ||
+      !observer.contract ||
+      observer.busy ||
+      observer.access !== "missing" ||
+      !observer.connection?.canRetry
+    )
+      return
+    retriedRound.current = quote.round
+    void run("Reconnecting…", retryConnection)
+  }, [quote, ticket?.matchedNow, busy, connected, paired, observer])
+
   async function refresh(owner: Address) {
     const current = generation.current
     setProgress("Checking TEST, ETH and tickets…")
     try {
-      const next = await readRound(client, owner)
+      const next = await readWalletRound(client, owner)
       if (current !== generation.current) return
       if (quote && (quote.price !== next.price || quote.round !== next.round)) setReviewed(false)
       setQuote(next)
@@ -216,11 +292,11 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
   }
 
   // Recheck eligibility at the end of the renewal window and at rollover.
-  // Changes only update the quote. A new click is required for every write.
+  // A new click is required for every write.
   useEffect(() => {
-    if (!quote || !account || !connected || busy) return
-    const next = quote.reservedUntil > quote.now ? quote.reservedUntil : quote.end
-    const ms = Number(next) * 1000 - Date.now() + 2000
+    if (!account || !connected || busy) return
+    const next = quote && (quote.reservedUntil > quote.now ? quote.reservedUntil : quote.end)
+    const ms = next ? Number(next) * 1000 - Date.now() + 2000 : 30_000
     const timer = window.setTimeout(
       () => void run("Refreshing…", () => refresh(account.owner)),
       Math.max(5000, ms),
@@ -244,6 +320,7 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
   async function pair() {
     const pairing = input.trim()
     const state = await collector(pairing, { action: "status" })
+    retriedRound.current = undefined
     setInput("")
     setCode(pairing)
     setObserver(state)
@@ -286,7 +363,7 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
     try {
       const contract = await setup(submitter(), code, observer, ticket)
       if (ticket?.step === "purchase")
-        setPurchased({ digest: observer.digest, round: ticket.quote.round })
+        setPurchased({ owner: account.owner, digest: observer.digest, round: ticket.quote.round })
       if (contract) {
         setEmitter(contract)
         await attach(contract)
@@ -327,10 +404,12 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
 
   return (
     <div className="wallet">
-      <p>
-        On Arbitrum Sepolia, TEST buys Fast Feed access and ETH pays for gas. Confirm each
-        transaction in your wallet.
-      </p>
+      {!(paired && connected && observer.contract) && (
+        <p>
+          On Arbitrum Sepolia, TEST buys Fast Feed access and ETH pays for gas. Confirm each
+          transaction in your wallet.
+        </p>
+      )}
       <section>
         <div className="step-title">
           <h3>1. Wallet</h3>
@@ -409,7 +488,7 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
         {shortfall !== undefined &&
           shortfall > 0n &&
           !quote?.alreadyBought &&
-          !activating &&
+          !ticket?.held &&
           observer?.access !== "active" && (
             <p>
               You need {test(shortfall)} more for a new ticket. You can also use an active ticket.
@@ -529,64 +608,61 @@ export default function Wallet({ ref, onSession, onLive }: Props) {
       )}
       {paired && connected && observer.contract && (
         <section>
-          <h3>4. Fast Feed access</h3>
+          <div className="step-title">
+            <h3>4. Fast Feed access</h3>
+            <button className={ready ? "primary" : "outline"} disabled={busy} onClick={onLive}>
+              Open live monitor
+            </button>
+          </div>
+          <p role="status">{feedStatus}</p>
           {observer.access === "active" ? (
+            <p>Each pulse sends one zero-value transaction. You pay only for gas in Sepolia ETH.</p>
+          ) : (
+            <p>Send pulse unlocks automatically when both feeds connect.</p>
+          )}
+          {observer.connection?.retryAt && (
+            <button
+              className="text-button"
+              disabled={busy || observer.busy || !observer.connection.canRetry}
+              onClick={() => run("Reconnecting…", retryConnection)}
+            >
+              <RefreshCw /> Retry connection
+            </button>
+          )}
+          {observer.access === "missing" && quote && !ticket?.held && (
             <>
               <p>
-                Both feeds are connected. Each pulse sends one zero-value transaction. You pay only
-                for gas in Sepolia ETH.
+                One ticket costs <b>{test(quote.price)}</b> for the next 10-minute round starting at{" "}
+                <b>{when(quote.end)}</b>. Use your deposit first. Approve and deposit only the
+                difference.
               </p>
-              <button className="primary" disabled={busy || !ready} onClick={onLive}>
-                Open live monitor
-              </button>
+              <a href={addressLink + TICKETS} target="_blank" rel="noreferrer">
+                Tickets contract <ArrowUpRight />
+              </a>
+              {action?.ticket ? (
+                <>
+                  <label className="review">
+                    <input
+                      type="checkbox"
+                      checked={reviewed}
+                      disabled={busy}
+                      onChange={(e) => setReviewed(e.target.checked)}
+                    />{" "}
+                    This key hash matches my terminal
+                  </label>
+                  <code className="hash">{observer.digest}</code>
+                  <button
+                    className="primary"
+                    disabled={busy || !quote.eth || !reviewed || observer.busy}
+                    onClick={() => run("Checking ticket…", () => write(action.ticket))}
+                  >
+                    {action.label}
+                  </button>
+                </>
+              ) : (
+                <p>{action?.reason}</p>
+              )}
             </>
-          ) : observer.access === "missing" && quote ? (
-            activating ? (
-              <p role="status">
-                Ticket confirmed for this round. Waiting for Fast Feed to connect…
-              </p>
-            ) : quote.alreadyBought > 0n ? (
-              <p role="status">
-                This address bought access for the round starting at {when(quote.end)}. The
-                collector will retry automatically. Check that the ticket uses this collector’s key.
-              </p>
-            ) : (
-              <>
-                <p>
-                  One ticket costs <b>{test(quote.price)}</b> for the next 10-minute round starting
-                  at <b>{when(quote.end)}</b>. Use your deposit first. Approve and deposit only the
-                  difference.
-                </p>
-                <a href={addressLink + TICKETS} target="_blank" rel="noreferrer">
-                  Tickets contract <ArrowUpRight />
-                </a>
-                {action?.ticket ? (
-                  <>
-                    <label className="review">
-                      <input
-                        type="checkbox"
-                        checked={reviewed}
-                        disabled={busy}
-                        onChange={(e) => setReviewed(e.target.checked)}
-                      />{" "}
-                      This key hash matches my terminal
-                    </label>
-                    <code className="hash">{observer.digest}</code>
-                    <button
-                      className="primary"
-                      disabled={busy || !quote.eth || !reviewed || observer.busy}
-                      onClick={() => run("Checking ticket…", () => write(action.ticket))}
-                    >
-                      {action.label}
-                    </button>
-                  </>
-                ) : (
-                  <p>{action?.reason}</p>
-                )}
-              </>
-            )
-          ) : (
-            <p role="status">{observer.status}</p>
           )}
         </section>
       )}

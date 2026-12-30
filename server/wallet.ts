@@ -42,6 +42,7 @@ export function walletObserver({ client, blood, digest, subscribe }: Options) {
       remaining: MAX_RACES - submitted,
       feeLimit: WALLET_FEE,
       access: feeds?.ready ? "active" : (feeds?.access ?? "checking"),
+      connection: feeds?.connection,
       busy: busy || !!current,
       ready: !closed && !busy && !current && !!feeds?.ready && submitted < MAX_RACES,
       status:
@@ -100,6 +101,19 @@ export function walletObserver({ client, blood, digest, subscribe }: Options) {
       } finally {
         busy = false
       }
+      return state()
+    }
+    if (action === "retry") {
+      requireThat(
+        size === 2 &&
+          contract &&
+          feeds &&
+          !current &&
+          address(target) &&
+          isAddressEqual(target, contract),
+        "Check the emitter and pending pulse.",
+      )
+      feeds.retryNow()
       return state()
     }
     requireThat(word(id) && contract && feeds, "Invalid pulse or missing emitter.")

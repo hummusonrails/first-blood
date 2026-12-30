@@ -1,5 +1,6 @@
 import {
   encodeFunctionData,
+  getAbiItem,
   isAddressEqual,
   parseAbi,
   parseEventLogs,
@@ -77,6 +78,7 @@ export async function readRound(client: Client, owner: Address) {
     client.getBalance({ address: owner, blockNumber: block.number }),
   ])
   return {
+    blockNumber: block.number,
     round,
     price,
     end,
@@ -94,6 +96,47 @@ export async function readRound(client: Client, owner: Address) {
 }
 
 export type Round = Awaited<ReturnType<typeof readRound>>
+export type Purchase = { round: bigint; apiKeyHash: Hex; numTickets: bigint }
+
+// Account counts alone can't tell whether the paired collector holds the key.
+// Read only this buyer's public events and compare hashes in the browser.
+export async function readWalletRound(client: Client, owner: Address) {
+  const state = await readRound(client, owner)
+  const { blockNumber, round, quota, alreadyBought } = state
+  const purchases: Purchase[] = []
+  if (quota || alreadyBought) {
+    try {
+      const logs = await client.getLogs({
+        address: TICKETS,
+        event: getAbiItem({ abi: ticketAbi, name: "TicketsPurchased" }),
+        args: { buyer: owner, round: round ? [round - 1n, round] : [round] },
+        fromBlock: blockNumber > 8191n ? blockNumber - 8191n : 0n,
+        toBlock: blockNumber,
+        strict: true,
+      })
+      for (const log of logs)
+        if (
+          !log.removed &&
+          isAddressEqual(log.address, TICKETS) &&
+          isAddressEqual(log.args.buyer, owner)
+        )
+          purchases.push(log.args)
+    } catch {
+      // Some RPCs restrict log queries. Keep the quote and show an unverified key.
+    }
+  }
+  return { ...state, purchases }
+}
+export type WalletRound = Awaited<ReturnType<typeof readWalletRound>>
+
+export function ticketKey(purchases: Purchase[], round: bigint, count: bigint, digest: Hex) {
+  const bought = purchases.filter((p) => p.round === round && p.numTickets > 0n)
+  if (bought.some((p) => p.apiKeyHash === digest)) return "match"
+  if (!count) return "none"
+  // Never infer a mismatch from an incomplete set of logs.
+  return bought.reduce((n, p) => n + p.numTickets, 0n) === count ? "different" : "unknown"
+}
+
 export const dateOf = (timestamp: bigint) => new Date(Number(timestamp) * 1000).toISOString()
 export function testLimit(value: string | undefined) {
   requireThat(

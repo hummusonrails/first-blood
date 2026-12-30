@@ -29,8 +29,10 @@ import {
   TICKETS,
 } from "../server/network.ts"
 import { buyOne, plan, testLimit, type Round, type TicketStep } from "../server/tickets.ts"
+import { ticketKey } from "../shared/tickets.ts"
 
 const example: Round = {
+  blockNumber: 200n,
   round: 41n,
   price: 17_000_000n,
   end: 600n,
@@ -47,6 +49,15 @@ const example: Round = {
 }
 const limit = testLimit("17")
 const demoKey = "a".repeat(64)
+test("key checks distinguish a different ticket from missing or partial history", () => {
+  const digest = keyHash(demoKey)
+  const logs = [{ round: 41n, apiKeyHash: digest, numTickets: 1n }]
+  assert.equal(ticketKey(logs, 41n, 1n, digest), "match")
+  assert.equal(ticketKey(logs, 41n, 1n, zeroHash), "different")
+  assert.equal(ticketKey(logs, 41n, 2n, zeroHash), "unknown")
+  assert.equal(ticketKey(logs, 42n, 1n, digest), "unknown")
+  assert.equal(ticketKey(logs, 42n, 0n, digest), "none")
+})
 const abi = parseAbi([
   "function approve(address,uint256)",
   "function depositToken(uint256)",

@@ -46,7 +46,14 @@ async function main() {
     client: network(),
     blood,
     digest,
-    subscribe: (contract) => new Feeds({ rpc, fast: FAST, contract, key }),
+    subscribe: (contract) =>
+      new Feeds({
+        rpc,
+        fast: FAST,
+        contract,
+        key,
+        report: (message) => console.log(new Date().toLocaleTimeString(), message),
+      }),
   })
   const pairing = randomBytes(12).toString("hex")
   const app = createApp(undefined, { observer, pairing, assets })

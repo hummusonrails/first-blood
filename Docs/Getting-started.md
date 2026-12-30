@@ -29,16 +29,16 @@ The collector creates a private feed key in `~/.first-blood/sepolia-key` and reu
 ### Choose the contract and ticket
 
 1. Choose **Deploy PulseEmitter** and confirm once, or enter an existing [PulseEmitter](../contracts/src/Pulse.sol) address and choose **Use emitter**. The app and collector verify the [bytecode](../shared/emitter.ts). The browser remembers the public address for next time.
-2. The collector checks both feeds. If your key already has access, go straight to **Open live monitor**. One ticket allows one connection, so close other clients using that ticket.
+2. The collector checks both feeds. You can choose **Open live monitor** right away. **Open setup** brings you back here while you wait. One ticket allows one connection, so close other clients using that ticket.
 3. If you need a ticket, compare the **full key hash** on the page with your terminal before checking the box. This public hash identifies the feed key that will receive access. Keep the raw key private.
 4. Review each wallet request. The app uses deposited TEST first. It asks for approval only if the allowance is too small, then deposits the shortfall. **Buy 1 ticket** spends the quoted price from that balance. Each action is separate. A successful approval or deposit persists if you decline the next step.
-5. Wait for the start time shown in your local time. A ticket bought in round N grants access for the **next 10-minute round**. The collector retries automatically. The app never renews on its own.
+5. Check that step 4 says **Ticket matches this collector**. A ticket bought in round N grants access for the **next 10-minute round**. Times are local. Keep the collector running and the computer awake. The collector retries automatically. The app never renews on its own.
 
 The app checks the chain, account, price and round before a ticket request. It skips the last 20 seconds of the buying round. It simulates every transaction and stops if its prepared gas limit times the maximum fee per gas exceeds 0.0001 ETH. Review the actual fee in your wallet before confirming. Use **Refresh** to check changed balances, allowance or eligibility.
 
 ### Send and share
 
-Choose **Open live monitor**, then **Send pulse**. Each click asks your wallet to send one zero-value call to the emitter. The collector checks both notifications against the L2 receipt. For wallet pulses, 0 ms marks the first matching notification, so time spent confirming in the wallet stays out of the comparison.
+Choose **Open live monitor** in step 4 on the computer running the collector. The page checks the collector about every two seconds. **Send pulse** becomes available automatically when the standard RPC subscription and Fast Feed connection are both live. Each click asks your wallet to send one zero-value call to the emitter. The collector checks both notifications against the L2 receipt. For wallet pulses, 0 ms marks the first matching notification, so time spent confirming in the wallet stays out of the comparison.
 
 Use **Share pulse** for one result or **Export JSON** for the full session before stopping with Ctrl+C. The collector holds up to 100 submissions per session in memory. Transaction hashes can identify the account. See [privacy](Privacy.md) before sharing. If a request times out, check your wallet and [Arbiscan](https://sepolia.arbiscan.io/) before retrying.
 
@@ -142,10 +142,13 @@ To share one replay, select a history row and choose **Share pulse**. Check the 
 | :--- | :--- |
 | Wallet missing or changed | Unlock the extension, check site access and reconnect on Arbitrum Sepolia. |
 | Pairing failed | Use the latest code on the same computer, or open [the paired local app](http://127.0.0.1:4174/) directly. Keep the port private. |
-| Ticket confirmed but waiting | Check the next round start, terminal hash and other connections using that key. Keep the collector running while it retries. |
+| Missing **Open live monitor** | Check the wallet, pairing and emitter on the computer running the collector. Reload the public page and pair again if it was open before the update. The local page comes with the collector download. |
+| **Send pulse** is disabled | Read the connection status in the monitor or step 4. The latest collector prints connection changes and the next retry time in the terminal. **Retry connection** brings a scheduled attempt forward without a wallet request. |
+| Ticket uses a different key | Use the collector and key from the purchase. Compare public hashes only. If the app could not verify the key, choose **Refresh** to check the ticket events again. |
 | Missing `wasm-ld` | Verify `BLOOD_WASM_LD` or the linker shipped with your Rust installation. |
 | RPC refused the subscription | Use a standard Sepolia WebSocket endpoint with log subscriptions enabled. |
-| Fast Feed rejected access | Check the activation time (local in the app, UTC in the CLI), raw key, expiry and other open connections. See the [connection protocol](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed). |
+| Fast Feed returned HTTP 401 | This can happen before the round starts. Check the ticket time and key match. If it persists during a matching round, keep the collector running and note the terminal status. Buying another ticket only covers the next round. |
+| Fast Feed returned HTTP 429 | Close the other connection using the ticket. Wait for the next retry or choose **Retry connection**. See the [connection protocol](https://docs.arbitrum.io/how-arbitrum-works/priority-gas-auction/consume-fast-feed). |
 | Pulse is incomplete | Check the last transaction, RPC chain, feed connection and provider delays. Incomplete pairs stay out of latency estimates. |
 | Emitter runtime mismatch | Check the address and compiler version. Wallet mode requires the [pinned runtime](../shared/emitter.ts) built with solc 0.8.37. The CLI compares `PULSE_ADDRESS` with your local build. |
 | Fee ceiling reached | Review the estimate and available test funds. No submission occurs when the prepared maximum exceeds the configured limit. |

@@ -34,7 +34,6 @@ contract FixtureTickets {
     uint256 public ticketsSoldThisRound;
     uint256 public priceIncrease;
     uint256 public elapsed;
-    mapping(address => uint256) public grandfatherCount;
     mapping(address => uint256) private purchased;
     mapping(address => uint256) private deposited;
 
@@ -57,6 +56,10 @@ contract FixtureTickets {
 
     function thisRoundTicketCount(address owner) public view returns (uint256) {
         return elapsed == 0 ? purchased[owner] : 0;
+    }
+
+    function grandfatherCount(address owner) external view returns (uint256) {
+        return elapsed == 1 ? purchased[owner] : 0;
     }
 
     function currentPrice() public view returns (uint256) {

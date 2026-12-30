@@ -136,6 +136,7 @@ test(
     assert.equal((await call({ action: "status", extra: 1 })).status, 400)
     assert.equal((await call({ action: "sendTransaction", to: TEST })).status, 400)
     assert.equal((await call({ action: "attach", contract: TEST })).status, 400)
+    assert.equal((await call({ action: "retry", contract: TEST })).status, 400)
     assert.equal((await call({ action: "arm", contract: TEST, id: digest })).status, 400)
     assert.equal((await fetch(base + "/api/pulse", { method: "POST" })).status, 404)
     assert.equal((await fetch(base + "/api/session")).status, 404)
@@ -158,6 +159,9 @@ test(
     page.setDefaultTimeout(9000)
     const failures: string[] = []
     const writes: string[] = []
+    let legacy = false
+    let pairedDigest = digest
+    let retries = 0
     let reads = 0,
       walletRequests = 0
     page.on("pageerror", (err) => failures.push(err.message))
@@ -187,13 +191,19 @@ test(
         })
       }
       if (url === WALLET_URL + "api/wallet") {
+        if (req.postDataJSON().action === "retry") retries++
         const response = await call(
           req.postDataJSON(),
           req.headers()["x-first-blood"],
           req.headers().origin,
         )
+        const body = response.ok ? await response.json() : {}
+        if (response.ok) {
+          body.digest = pairedDigest
+          if (legacy) delete body.connection
+        }
         return route.fulfill({
-          body: await response.text(),
+          body: JSON.stringify(body),
           status: response.status,
           headers: { "access-control-allow-origin": origin },
           contentType: "application/json",
@@ -354,6 +364,7 @@ test(
       )
     }
     try {
+      await page.clock.install()
       await page.goto(SITE)
       await click("Run live")
       await button("Connect wallet").waitFor()
@@ -383,9 +394,14 @@ test(
       assert.equal(observer.state().access, "occupied")
       assert.equal(await page.getByRole("checkbox").count(), 0)
       assert.ok(feeds)
+      assert.match(observer.state().status, /HTTP 429/)
+      assert.equal((await call({ action: "retry", contract: TEST })).status, 400)
+      assert.equal((await call({ action: "retry", contract: deployed, extra: true })).status, 400)
+      await button("Open live monitor").waitFor()
       occupied = false
-      feeds.connect()
+      await click("Retry connection")
       await button("Approve 15 TEST").waitFor()
+      assert.equal(retries, 1)
       assert.deepEqual(writes, ["deploy"])
       assert(await button("Approve 15 TEST").isDisabled())
       assert.equal(await page.locator(".hash").textContent(), digest)
@@ -409,27 +425,78 @@ test(
       await click("Approve 15 TEST")
       await click("Deposit 15 TEST")
       await click("Buy 1 ticket for 17 TEST")
-      await page.getByText(/This address bought access/).waitFor()
+      await page
+        .locator(".wallet")
+        .getByText(/Ticket matches this collector.*Access starts at/)
+        .waitFor()
       assert.deepEqual(writes, ["deploy", "approve", "depositToken", "purchaseTickets"])
       assert.equal(await button("Buy 1 ticket for 17 TEST").count(), 0)
       assert.ok(feeds?.listener && deployed)
-      // Simulate rollover before the first successful Fast Feed reconnect.
+      await click("Open live monitor")
+      const status = page.locator(".live-info [role=status]")
+      await status.filter({ hasText: /Access starts at.*HTTP 401.*Retrying at/ }).waitFor()
+      assert(await button("Send pulse").isDisabled())
+      await click("Open setup")
+      await checkWidth(320)
+      await checkWidth(1220)
+      // Recover the key check from public events without the in-memory receipt.
+      const reconnect = async () => {
+        await page.goto(SITE + "#live")
+        await page.reload()
+        await click("Connect wallet")
+        await click("Switch to Arbitrum Sepolia")
+        await page.getByLabel("Pairing code").fill(pairing)
+        await click("Pair")
+      }
+      legacy = true
+      pairedDigest = keyHash(randomBytes(32).toString("hex"))
+      await reconnect()
+      await page.getByText(/This ticket uses a different key/).waitFor()
+      await button("Open live monitor").waitFor()
+      assert.equal(await button("Retry connection").count(), 0)
+      assert.equal(await page.getByRole("checkbox").count(), 0)
+      legacy = false
+      pairedDigest = digest
+      await reconnect()
+      await page.getByText(/Ticket matches this collector.*Access starts at/).waitFor()
+      await click("Open live monitor")
+      await status.filter({ hasText: /Access starts at/ }).waitFor()
+      assert(await button("Send pulse").isDisabled())
+      const requestsAtPurchase = walletRequests
+      // Leave the monitor open. No Refresh click, forced connection or wallet
+      // request should be needed when the activation round starts.
       await local.setStorageAt({
         address: TICKETS,
         index: toHex(2, { size: 32 }),
         value: toHex(1, { size: 32 }),
       })
-      await click("Refresh")
-      await page.getByText(/Ticket confirmed for this round/).waitFor()
-      assert.equal(await page.getByRole("checkbox").count(), 0)
-      admitted = true
+      await local.increaseTime({ seconds: 310 })
+      await local.mine({ blocks: 1 })
+      await page.clock.fastForward(315_000)
+      await status
+        .filter({ hasText: /Ticket matches this collector.*This round ends at.*HTTP 401/ })
+        .waitFor()
+      await waitUntil(
+        () => retries === 2 && !!observer.state().connection?.retryAt,
+        "No automatic retry for the active ticket",
+      )
+      assert(await button("Send pulse").isDisabled())
       const listener = feeds.listener.frame
       feeds.listener.frame = (lane, bytes, arrival) => {
         listener(lane, bytes, arrival)
         seen.add(lane)
       }
-      feeds.connect()
-      await click("Open live monitor")
+      admitted = true
+      // Let the real 30-second collector backoff expire after the initial 401.
+      await status.filter({ hasText: /Both feeds connected/ }).waitFor({ timeout: 38_000 })
+      assert.equal(retries, 2)
+      assert.equal(walletRequests, requestsAtPurchase)
+      assert.equal(writes.length, 4)
+      assert(await button("Send pulse").isEnabled())
+      const connectedAttempt = observer.state().connection?.attempt
+      assert.equal((await call({ action: "retry", contract: deployed })).status, 200)
+      assert.equal(observer.state().connection?.attempt, connectedAttempt)
+      assert.ok(observer.state().ready)
       await reject()
       await click("Send pulse")
       await page

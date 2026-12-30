@@ -10,6 +10,8 @@ The [browser app](../web/src/transactions.ts) uses viem with an injected wallet.
 
 The [CLI](../scripts/sepolia.ts) uses a separate disposable signer. Both paths use the same [ticket logic](../shared/tickets.ts) and [network checks](../shared/sepolia.ts). They verify Arbitrum Sepolia, allow for existing TEST deposits and allowances, recheck the quote and verify the purchase event against the buyer, round, price, one ticket and the feed key hash.
 
+After a reload the browser checks recent `TicketsPurchased` events for the connected account and compares the public key hashes locally. It looks back up to 8,192 blocks from the quote. Missing or incomplete history can leave the key unverified. Only the collector can confirm that both sockets are live. Opening the monitor or retrying a connection never signs a transaction.
+
 ## Where the clock starts
 
 The standard WebSocket verifies the chain and subscribes to logs by emitter and event signature. Fast Feed streams transactions over an authenticated WebSocket. Both [callbacks](../server/feeds.ts) sample the same monotonic clock, `process.hrtime.bigint()`, at entry, before application parsing. Socket buffering, TLS, framing, dispatch and event loop contention can all affect the times.

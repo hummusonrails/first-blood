@@ -1,7 +1,13 @@
 import WebSocket, { type RawData } from "ws"
 import { CHAIN_ID, FRAME_LIMIT, TOPIC, type Lane } from "../shared/blood.ts"
 
-type Options = { rpc: string; fast: string; key: string; contract: string }
+type Options = {
+  rpc: string
+  fast: string
+  key: string
+  contract: string
+  report?: (message: string) => void
+}
 export type Reader = (lane: Lane, bytes: Uint8Array, arrival: bigint) => void
 type Listener = { frame: Reader; dropped: () => void }
 
@@ -23,6 +29,9 @@ export class Feeds {
   private rpc?: WebSocket
   private fast?: WebSocket
   private retry?: NodeJS.Timeout
+  private retryAt?: number
+  private attempt = 0
+  private manualAfter = 0
   private watchdog?: NodeJS.Timeout
   private heartbeat?: NodeJS.Timeout
   private stopped = false
@@ -39,9 +48,27 @@ export class Feeds {
     )
   }
 
+  get connection() {
+    return {
+      attempt: this.attempt,
+      retryAt: this.retryAt,
+      canRetry: !!this.retryAt && Date.now() >= this.manualAfter,
+    }
+  }
+
+  // A delayed request from another tab must never interrupt a live socket.
+  retryNow() {
+    if (!this.connection.canRetry) return
+    this.manualAfter = Date.now() + 5000
+    this.connect()
+  }
+
   connect() {
     if (this.stopped || this.rpc) return
     clearTimeout(this.retry)
+    this.retryAt = undefined
+    this.attempt++
+    this.status = "Connecting to standard RPC…"
     let rpc: WebSocket
     try {
       rpc = new WebSocket(this.options.rpc, {
@@ -56,10 +83,7 @@ export class Feeds {
     this.rpc = rpc
     this.watchdog = setTimeout(() => this.reset("RPC subscription timed out."), 12000)
     rpc.on("error", () => {
-      if (this.rpc === rpc) {
-        this.access = "checking"
-        this.reset("Standard RPC connection failed.")
-      }
+      if (this.rpc === rpc) this.reset("Standard RPC connection failed.")
     })
     rpc.on("close", () => {
       if (this.rpc === rpc) this.reset("Standard RPC disconnected.")
@@ -134,26 +158,31 @@ export class Feeds {
       req.destroy()
       if (this.fast === fast) {
         this.delay = 30_000
-        this.access =
-          res.statusCode === 401 ? "missing" : res.statusCode === 429 ? "occupied" : "checking"
-        this.reset(
-          this.access === "occupied"
-            ? "This ticket is in use. Close the other Fast Feed connection."
-            : "Fast Feed rejected access. Check the active ticket and key.",
-        )
+        if (res.statusCode === 401)
+          this.reset("Fast Feed denied access for this key (HTTP 401).", "missing")
+        else if (res.statusCode === 429)
+          this.reset(
+            "This ticket is in use (HTTP 429). Close the other Fast Feed connection.",
+            "occupied",
+          )
+        else this.reset("Fast Feed returned HTTP " + res.statusCode + ".")
       }
     })
     fast.on("error", () => {
       if (this.fast === fast) this.reset("Fast Feed connection failed.")
     })
-    fast.on("close", () => {
-      if (this.fast === fast) this.reset("Fast Feed disconnected. Check ticket expiry.")
+    fast.on("close", (code) => {
+      if (this.fast !== fast) return
+      const detail =
+        code === 1008 ? " Check ticket expiry." : code === 1013 ? " Collector fell behind." : ""
+      this.reset("Fast Feed disconnected (code " + code + ")." + detail)
     })
     fast.on("open", () => {
       if (this.fast !== fast) return
       this.access = "checking"
       this.delay = 1500
       this.status = "Both feeds connected."
+      this.options.report?.(this.status)
       let waitingFast = false
       let waitingRpc = false
       fast.on("pong", () => {
@@ -173,14 +202,19 @@ export class Feeds {
       }, 15000)
     })
   }
-  private reset(reason: string) {
+  private reset(reason: string, access: Feeds["access"] = "checking") {
     clearInterval(this.heartbeat)
     clearTimeout(this.watchdog)
     clearTimeout(this.retry)
     const { rpc, fast } = this
     this.rpc = this.fast = undefined
     this.subscription = ""
-    this.status = reason + (this.stopped ? "" : " Retrying…")
+    this.access = access
+    this.retryAt = this.stopped ? undefined : Date.now() + this.delay
+    this.status = reason
+    if (this.retryAt)
+      this.status += " Retrying at " + new Date(this.retryAt).toLocaleTimeString() + "."
+    this.options.report?.(this.status)
     this.listener?.dropped()
     rpc?.terminate()
     fast?.terminate()
