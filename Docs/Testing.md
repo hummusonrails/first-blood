@@ -20,7 +20,7 @@ On a fresh Linux installation the Playwright command may also need `--with-deps`
 | `pnpm contracts test` | Fuzzes event signature, topics, data and emitter. Checks rejection of ETH. |
 | `pnpm test` | Wasm ABI, frame matching, captures, percentile math, ticket logic and local integration. Build both the site and the contract first. |
 | `pnpm test:local` | Starts a temporary Anvil, uses real signed local calls and a real log subscription, and sends deterministic messages through a simulated Fast Feed socket. |
-| `pnpm test:ui` | Loads the build at a project subpath in Chromium, checks browser controls, benchmark, export/import, errors, themes, loading, reduced motion, long values, mock live mode and responsive geometry. |
+| `pnpm test:ui` | Loads the build at a project subpath in Chromium, checks browser controls, replay links, clipboard fallback, benchmark, export/import, errors, themes, loading, reduced motion, long values, mock live mode and responsive geometry. |
 | `pnpm bench` | Runs all three warmed parser workloads in Node. |
 
 The integration test uses a temporary account funded only inside Anvil. Its synthetic Fast Feed also tests a message arriving before the HTTP submission response. It cannot demonstrate live Fast Feed authentication or a real-world latency gap.
@@ -39,7 +39,7 @@ It checks the public Sepolia chain, ticket and token reads at a block, then uses
 
 Record the build revision, operating system, browser or Node version, provider region, time window and match rate. Use the same machine and payloads for CPU comparisons. Keep each new measurement session separate from the sample dataset. Include the missed count beside any exported statistics. Read the [measurement details](Architecture.md) before interpreting a p95.
 
-To refresh the [gallery](Gallery.md) from a local build, run `pnpm test:ui --gallery`. Use `pnpm test:ui --inspect` for layout measurements and additional screenshots under `.cache/`.
+To refresh the [gallery](Gallery.md) and static link preview from a local build, run `pnpm test:ui --gallery` and rebuild the site. Use `pnpm test:ui --inspect` for layout measurements and additional screenshots under `.cache/`.
 
 ## Publish a checked build
 

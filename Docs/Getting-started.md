@@ -90,6 +90,8 @@ pnpm live
 
 Open the [local monitor](http://127.0.0.1:4173/). Wait for **Both feeds connected**. Each click on **Send pulse** authorizes one zero-value Solidity call with a fresh ID and a gas fee. Watch for both logs and the L2 receipt. A timeout can still mean the transaction landed. Check **Last transaction** before sending again.
 
+To share one replay, select a history row and choose **Share pulse**. Check the disclosure before copying the link. The recipient can see the transaction and look up the sending account. The public replay never needs the signer or ticket.
+
 **Export JSON before stopping the collector.** Sessions live in memory. Choose **Open capture…** on the [public page](https://hummusonrails.github.io/first-blood/) to replay the file locally. Check the [privacy notes](Privacy.md) before sharing it. Stop the collector with Ctrl+C when finished.
 
 ## Troubleshooting

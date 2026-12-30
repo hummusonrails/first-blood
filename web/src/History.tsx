@@ -1,6 +1,7 @@
 import { ArrowUpRight, Download, Play } from "lucide-react"
 import { lead, stats, type Race } from "../../shared/race.ts"
 import { numberOf, time, winner } from "./Monitor.tsx"
+import { Share } from "./Share.tsx"
 
 function signed(n: number | null, unit = " ms") {
   if (n === null) return "—"
@@ -14,23 +15,42 @@ type Props = {
   onExport: () => void
   enabled: boolean
   onchain: boolean
+  builtin: boolean
 }
 
-export function History({ empty, races, selected, onSelect, onExport, enabled, onchain }: Props) {
+export function History({
+  empty,
+  races,
+  selected,
+  onSelect,
+  onExport,
+  enabled,
+  onchain,
+  builtin,
+}: Props) {
   const result = stats(races)
   return (
     <section className="history" aria-labelledby="history-title">
       <div className="history-head">
         <h2 id="history-title">Pulse history</h2>
-        <button
-          className="text-button"
-          type="button"
-          onClick={onExport}
-          disabled={races.length === 0}
-        >
-          <Download />
-          Export JSON
-        </button>
+        <div className="history-actions">
+          <Share
+            race={enabled ? selected : undefined}
+            source={builtin ? "builtin" : onchain ? "sepolia" : "sample"}
+          />
+          <button
+            aria-label="Export JSON"
+            className="text-button"
+            type="button"
+            onClick={onExport}
+            disabled={races.length === 0}
+          >
+            <Download />
+            <span>
+              Export<span className="wide-label"> JSON</span>
+            </span>
+          </button>
+        </div>
       </div>
       <dl className="stats">
         <div>

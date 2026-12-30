@@ -5,11 +5,13 @@ import { loadBlood, type Blood } from "../../shared/blood.ts"
 import {
   CAPTURE_LIMIT,
   MAX_RACES,
+  MAX_SEQUENCE,
   example,
   exportRaces,
   readCapture,
   type Race,
 } from "../../shared/race.ts"
+import { readLink } from "../../shared/links.ts"
 import type { Session } from "../../shared/session.ts"
 import { Mark, Wordmark } from "./Mark.tsx"
 import { Monitor } from "./Monitor.tsx"
@@ -108,6 +110,34 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    if (!blood || isLocal) return
+    const engine = blood
+    function restore() {
+      try {
+        const shared = readLink(engine, location.hash)
+        if (!shared) return
+        setError("")
+        if (shared.kind === "builtin") {
+          const start = Math.max(1, shared.seq - 7)
+          setExamples(
+            Array.from({ length: shared.seq - start + 1 }, (_, i) => example(engine, start + i)),
+          )
+          setSource("sample")
+          play(shared.seq, false)
+        } else {
+          setCapture(shared.capture)
+          setSource("capture")
+          play(undefined, false)
+        }
+      } catch {
+        setError("This replay link is incomplete or invalid.")
+      }
+    }
+    restore()
+    window.addEventListener("hashchange", restore)
+    return () => window.removeEventListener("hashchange", restore)
+  }, [blood])
+  useEffect(() => {
     if (!live || sending) return
     let active = true
     let timeout = 0
@@ -138,7 +168,13 @@ function App() {
     setDialog(kind)
     help.current?.showModal()
   }
+  function clearLink() {
+    if (/^#(pulse|sample)=/.test(location.hash)) {
+      history.replaceState(null, "", location.pathname + location.search)
+    }
+  }
   function choose(next: Source) {
+    clearLink()
     setSource(next)
     setSelected(undefined)
     setCycle(0)
@@ -178,6 +214,7 @@ function App() {
     if (!blood || pending) return
     setError("")
     if (source === "capture") {
+      if (races.length > 1) clearLink()
       const i = races.findIndex((x) => x.seq === displayed?.seq)
       play(races[(i + 1) % races.length]?.seq)
       return
@@ -197,7 +234,13 @@ function App() {
         setSending(false)
       }
     } else {
-      setExamples([...examples, example(blood, (examples.at(-1)?.seq ?? 0) + 1)].slice(-MAX_RACES))
+      clearLink()
+      const next = (examples.at(-1)?.seq ?? 0) + 1
+      setExamples(
+        next > MAX_SEQUENCE
+          ? [example(blood, 1)]
+          : [...examples, example(blood, next)].slice(-MAX_RACES),
+      )
       play(undefined, false)
     }
   }
@@ -360,7 +403,9 @@ function App() {
         selected={displayed}
         enabled={!pending}
         onchain={onchain}
+        builtin={source === "sample"}
         onSelect={(r) => {
+          if (r.seq !== displayed?.seq) clearLink()
           play(r.seq)
           if ((scope.current?.getBoundingClientRect().top ?? 0) < 0)
             scope.current?.scrollIntoView({ block: "start" })
@@ -416,8 +461,8 @@ function App() {
             an active Fast Feed ticket. TEST buys access for a round. Sepolia ETH pays gas.
           </p>
           <p>
-            Export the matched timings as JSON, then choose <b>Open capture</b> on this page. The
-            file stays in your browser.
+            Use <b>Share pulse</b> for one replay or export the session as JSON and choose{" "}
+            <b>Open capture</b> on this page. The file stays in your browser.
           </p>
           <a href={REPO + "/blob/main/Docs/Getting-started.md"} target="_blank" rel="noreferrer">
             Read the setup guide <ArrowUpRight />

@@ -124,11 +124,13 @@ async function check(state) {
     })
     const overflows = [
       ...document.querySelectorAll(
-        "main,header,.actions,.toolbar,.measures strong,.row,.row>span,.stats,.notice,.live-info,.bench-controls,article,.technical-body p",
+        "main,header,.actions,.toolbar,.measures strong,.row,.row>span,.stats,.history-head,.history-actions,.notice,.live-info,.bench-controls,article,.technical-body p",
       ),
     ]
       .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map((el) => [el.className, el.textContent.slice(0, 28), el.clientWidth, el.scrollWidth])
+    const [share, download] = document.querySelectorAll(".history-actions > button")
+    gaps.push(download.getBoundingClientRect().left - share.getBoundingClientRect().right)
     const columns = [...document.querySelectorAll(".headings span")].map((el, i) => {
       const row = get(".line .row")
       if (!row) return 0
@@ -201,6 +203,10 @@ try {
   assert.equal(await source.inputValue(), "sample")
   assert.match(await page.locator(".result").innerText(), /Fast Feed by 179\.4\s+ms/)
   await shot("monitor", true)
+  if (gallery) {
+    await resize(1280, 672)
+    await page.screenshot({ path: "web/public/social.png", animations: "disabled" })
+  }
   for (const light of [false, true]) {
     await theme(light)
     for (const w of [1440, 1041, 1000, 801, 768, 601, 600, 414, 390, 375, 360, 320]) {
@@ -235,6 +241,25 @@ try {
   await page.mouse.move(0, 0)
   await page.locator(".history").scrollIntoViewIfNeeded()
   await shot("history", true)
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value) => {
+          window.copiedForTest = value
+        },
+      },
+    }),
+  )
+  await button("Share pulse").click()
+  const linkField = page.getByLabel("Replay link")
+  assert.equal(await linkField.inputValue(), root + "#sample=5")
+  await button("Copy link").click()
+  await page.getByText("Copied", { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => window.copiedForTest), root + "#sample=5")
+  await check("share sample")
+  await shot("share-desktop")
+  await page.keyboard.press("Escape")
   await page.locator("summary").focus()
   await page.keyboard.press("Enter")
   for (const n of ["2", "512", "32"]) {
@@ -309,6 +334,19 @@ try {
   wasm = "ok"
   await button("Reload page").click()
   await ready()
+  await page.goto(root + "#sample=5")
+  await page.getByText("Standard RPC by 11.3 ms", { exact: true }).waitFor()
+  await button("Run pulse").click()
+  assert.equal(page.url(), root)
+  await page.getByText("Pulse #006", { exact: true }).waitFor()
+  await page.goto(root + "#sample=999999")
+  await page.getByText("Pulse #999999", { exact: true }).waitFor()
+  await button("Run pulse").click()
+  await page.getByText("Pulse #001", { exact: true }).waitFor()
+  assert.equal(await page.locator(".line").count(), 1)
+  await page.goto(root + "#pulse=oops")
+  await page.getByRole("alert").waitFor()
+  await button("Dismiss error").click()
   assert.ok(publicRequests.every((path) => !path.startsWith("api/")))
   await page.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
@@ -322,6 +360,7 @@ try {
   await button("Send pulse").waitFor()
   assert.equal(await page.locator(".line").count(), 0)
   assert.ok(await button("Export JSON").isDisabled())
+  assert.ok(await button("Share pulse").isDisabled())
   await check("empty session")
   await shot("empty")
   await button("Send pulse").click()
@@ -337,6 +376,34 @@ try {
   await resize(320)
   await check("live phone")
   await shot("local-phone", false, true)
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }))
+  await button("Share pulse").click()
+  await page.getByText(/identifies its sender/).waitFor()
+  const shared = await linkField.inputValue()
+  assert.ok(shared.startsWith(root + "#pulse="))
+  assert.ok(!shared.includes(token))
+  await button("Copy link").click()
+  await page.getByText("Copy the selected link manually.").waitFor()
+  assert.equal(await linkField.evaluate((el) => el.selectionEnd - el.selectionStart), shared.length)
+  await check("share on phone")
+  await shot("share-mobile")
+  await page.goto(shared)
+  await page.getByText(/Imported Sepolia/).waitFor()
+  assert.equal(await page.locator(".line").count(), 1)
+  assert.equal(
+    await page.locator(".line a").getAttribute("href"),
+    "https://sepolia.arbiscan.io/tx/" + exported.races[0].tx,
+  )
+  assert.ok(publicRequests.every((path) => !path.includes("#") && !path.startsWith("api/")))
+  await button("Share pulse").click()
+  await page.goto(root + "#sample=5")
+  await page.getByText(/identifies its sender/).waitFor()
+  assert.equal(await linkField.inputValue(), shared)
+  await page.keyboard.press("Escape")
+  await page.goto(shared)
+  await page.getByText(/Imported Sepolia/).waitFor()
+  await source.selectOption("sample")
+  assert.equal(page.url(), root)
   assert.deepEqual(failures, [])
   console.log("Passed layout, interaction, benchmark, capture, collector and error checks.")
 } finally {

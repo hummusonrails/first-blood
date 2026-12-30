@@ -10,7 +10,7 @@ The red trace represents Fast Feed. The neutral trace represents standard RPC. I
 
 ## Check the other outcome
 
-Select #005. The negative gap means standard RPC came in first. The summary uses all completed pairs in the current source.
+[Play #005](https://hummusonrails.github.io/first-blood/#sample=5). The negative gap means standard RPC came in first. The summary uses all completed pairs in the current source.
 
 [![Replay with a standard RPC win above the pulse history](Images/history.png)](Images/history.png)
 

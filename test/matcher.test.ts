@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import { toEventSelector, type Hex, type TransactionReceipt } from "viem"
 import { CHAIN_ID, FRAME_LIMIT, TOPIC, loadBlood } from "../shared/blood.ts"
+import { pulseLink, readLink, SITE } from "../shared/links.ts"
 import { corpus, reference, FRAME_COUNTS } from "../shared/benchmark.ts"
 import {
   example,
@@ -205,4 +206,36 @@ test("removals, failed or unrelated receipts, block conflicts and timeouts inval
   late.frame("fast", encode(fast), 5000001n)
   await assert.rejects(late.promise, /timing window/)
   await assert.rejects(observePair(blood, key, 1, 0n, 5).promise, /Timed out/)
+})
+test("one-pulse URLs strip credentials, bound input and keep sample links short", () => {
+  assert.equal(pulseLink(sample, "builtin"), SITE + "#sample=8")
+  assert.deepEqual(readLink(blood, "#sample=8"), { kind: "builtin", seq: 8 })
+  assert.equal(readLink(blood, "#tech"), undefined)
+  for (const source of ["sepolia", "sample"] as const) {
+    const race = { ...sample, block: source === "sepolia" ? 1 : 0 }
+    const extra = { ...race, secret: "do not copy", url: "wss://example.invalid" }
+    const link = new URL(pulseLink(extra, source))
+    assert.equal(link.search, "")
+    assert.equal(link.origin + link.pathname, SITE)
+    assert.ok(link.hash.length <= 1024)
+    const data = Buffer.from(link.hash.slice(7), "base64url").toString()
+    assert.equal(data, exportRaces([race], source))
+    assert.deepEqual(readLink(blood, link.hash), {
+      kind: "capture",
+      capture: { races: [race], source },
+    })
+  }
+  const batch = exportRaces([example(blood, 1), sample], "sample")
+  for (const hash of [
+    "#sample=-3",
+    "#sample=0",
+    "#sample=1e6",
+    "#sample=1000000",
+    "#pulse=",
+    "#pulse=not_a_capture",
+    "#pulse=" + "A".repeat(2000),
+    "#pulse=" + Buffer.from(batch).toString("base64url"),
+  ]) {
+    assert.throws(() => readLink(blood, hash))
+  }
 })

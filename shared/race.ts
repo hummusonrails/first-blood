@@ -1,6 +1,7 @@
 import { CHAIN_ID, TOPIC, type Blood, type Lane, type Target } from "./blood.ts"
 
 export const MAX_RACES = 100
+export const MAX_SEQUENCE = 999_999
 export const TIMEOUT_MS = 20_000
 export const CAPTURE_LIMIT = 1_000_000
 export const FORMAT = "first-blood/v1"
@@ -152,7 +153,7 @@ export function readCapture(blood: Blood, json: string) {
     if (!item || typeof item !== "object") throw invalid()
     const { seq, fast, rpc, tx, id, contract, block, version } = item
     if (
-      !integer(seq, prev + 1, 999999) ||
+      !integer(seq, prev + 1, MAX_SEQUENCE) ||
       !integer(fast, 0, TIMEOUT_MS * 1000) ||
       !integer(rpc, 0, TIMEOUT_MS * 1000) ||
       !word(tx) ||

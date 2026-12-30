@@ -665,7 +665,7 @@ article {
   padding: 24px 30px 30px;
   font-size: var(--small);
 }
-article .icon {
+article .history-head {
   margin-right: -12px;
 }
 dialog::backdrop {
@@ -976,5 +976,40 @@ body:has(dialog[open]) {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+.history-actions,
+.share-copy {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.share-copy {
+  margin-top: 16px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.share-url {
+  width: 100%;
+  font: inherit;
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--hover);
+}
+@media (max-width: 600px) {
+  .history-actions {
+    gap: 15px;
+  }
+  .history-actions .text-button {
+    gap: 5px;
+  }
+  .wide-label {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .history-actions .text-button .lucide {
+    display: none;
   }
 }

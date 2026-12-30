@@ -32,10 +32,10 @@
 
 ## What You Can Do
 
-- **Replay a pulse.** Press **Run pulse**, pause between peaks and scrub the timeline. Pick #005 in the sample history to see standard RPC arrive first.
+- **Replay a pulse.** Press **Run pulse**, pause between peaks and scrub the timeline. Open [sample #005](https://hummusonrails.github.io/first-blood/#sample=5) to see standard RPC arrive first.
 - **Inspect the gap.** The collector timestamps both WebSocket callbacks on the same clock. Positive gaps mean Fast Feed arrived first. See the win counts, median and p95 for completed pairs.
 - **Benchmark Blood.** Expand **Where does the speed come from?** under the chart. Compare [Blood compiled to WebAssembly](engine/main.blood) with two TypeScript parsers. Change how often the target hash appears and run it again.
-- **Bring your own timings.** Run the collector locally, export a session, then open the JSON on GitHub Pages. The file stays in your browser.
+- **Bring your own timings.** Run the collector locally and choose **Share pulse** for a one-event replay link. For a full session, export JSON and open it on GitHub Pages. The file stays in your browser.
 
 ## Quick Start
 
